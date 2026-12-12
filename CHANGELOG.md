@@ -10,6 +10,10 @@ All notable changes to Certael Core are documented here. Certael follows semanti
 
 - Godot 4.8 stable support with a shared 4.7-compatible GDExtension, an offline desktop sample, Windows runtime DLL export and headless Windows and Linux CI checks.
 
+### Dependencies
+
+- Updated Wasmtime to 36.0.24 and ed25519-dalek to 3.0.0 with curve25519-dalek 5.1.0. Session signing continues to use operating system randomness and protocol v1.
+
 ## [0.4.0-alpha.3] - 2026-10-12
 
 ### Fixed

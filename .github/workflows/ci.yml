@@ -163,7 +163,11 @@ jobs:
               curl -fsSL --retry 3 "$base/$archive" -o "$archive"
               curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o sums.txt
               awk -v file="$archive" '$2 == file' sums.txt | sha512sum -c -
-              unzip -q "$archive"
+              if [[ "$RUNNER_OS" == Windows ]]; then
+                python -m zipfile -e "$archive" .
+              else
+                unzip -q "$archive"
+              fi
             )
             python scripts/smoke-godot.py "$dir/${prefix}_${{ matrix.editor }}" --version "$version"
           done
