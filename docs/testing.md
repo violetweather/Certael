@@ -19,6 +19,38 @@ decoder. Deterministic .NET malformed-input corpora exercise both action and
 ticket decoders and fail if an unexpected exception type escapes. Corpus files
 that reproduce a bug must be retained as permanent regression tests.
 
+## Godot desktop smoke
+
+Install Rust via rustup, Python 3, SCons 4.10.1 and the host C++ toolchain.
+Use a standard [Godot stable editor](https://godotengine.org/download/archive/).
+From the Core root on Windows x86-64 with MSVC, run
+
+```powershell
+.\scripts\build.ps1 godot -Configuration Release
+python scripts/smoke-godot.py C:\Godot\Godot_v4.8-stable_win64_console.exe --version 4.8
+```
+
+On Linux x86-64, run
+
+```bash
+./scripts/build.sh godot
+python3 scripts/smoke-godot.py ~/Godot_v4.8-stable_linux.x86_64 --version 4.8
+```
+
+Repeat the smoke command with the 4.7 editor and `--version 4.7` against the
+same build. CI checks these two stable releases on both hosts. The runner
+imports a fresh copy of [the sample](../samples/godot/), loads the editor
+plugin and runs the autoload against the native runtime. It checks the exact
+stable version, exit status, error output and the sample's success marker.
+The import uses `--frame-delay 1000` to allow documentation generation to
+finish before shutdown. An immediate first headless import can crash on
+Windows ([Godot issue 111048](https://github.com/godotengine/godot/issues/111048)).
+
+For a local packaging check, install matching standard export templates and
+append `--export`. This runs both debug and release players from separate
+output directories. A source build without the optional Agent probe emits
+an export warning. The sample uses offline data and makes no Agent or server calls.
+
 ## Protocol load harness
 
 ```bash

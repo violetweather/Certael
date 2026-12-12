@@ -63,12 +63,14 @@ cargo test --workspace
 The Compose profile uses development-only credentials and plain HTTP on the
 loopback interface. It is not a production configuration.
 
-## Godot: install in minutes
+## Godot 4.8 and 4.7
 
-Godot developers use a prebuilt package; Rust, SCons, `godot-cpp`, MSVC, and
-MinGW are not required.
+The same native add-on runs on Godot 4.8 stable and 4.7. The
+[offline sample](samples/godot/) exercises it without a server. Until a Certael
+preview includes this change, use the [source build](docs/engine-support.md#godot-48-and-47).
+For a release that includes the adapter, follow these steps.
 
-1. Download `certael-godot-4.7-vX.Y.Z.zip` and `checksums-sha256.txt` from the
+1. Download `certael-godot-4.8-vX.Y.Z.zip` and `checksums-sha256.txt` from the
    same [Certael release](https://github.com/violetweather/Certael/releases).
 2. Verify the archive against the checksum, close Godot, and extract the zip
    into the project root. You should now have `res://addons/certael/plugin.cfg`.
@@ -101,7 +103,7 @@ func request_craft(craft_request: PackedByteArray) -> void:
 `game_network` is your existing authenticated multiplayer transport. The server
 must redeem the session, validate the envelope against server-owned state, and
 commit the result; installing a client plugin alone cannot make gameplay
-authoritative. Follow the complete [Godot session walkthrough](docs/engine-support.md#godot-47).
+authoritative. Follow the complete [Godot session walkthrough](docs/engine-support.md#godot-48-and-47).
 
 ### Optional Certael Agent in Godot
 

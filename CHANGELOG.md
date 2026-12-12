@@ -2,6 +2,18 @@
 
 All notable changes to Certael Core are documented here. Certael follows semantic versioning for public contracts; prerelease APIs may evolve only through explicit versioned contracts and feature flags.
 
+## [Unreleased]
+
+## [0.4.0-alpha.4] - 2026-12-12
+
+### Added
+
+- Godot 4.8 stable support with a shared 4.7-compatible GDExtension, an offline desktop sample, Windows runtime DLL export and headless Windows and Linux CI checks.
+
+### Dependencies
+
+- Updated Wasmtime to 36.0.24 and ed25519-dalek to 3.0.0 with curve25519-dalek 5.1.0. Session signing continues to use operating system randomness and protocol v1.
+
 ## [0.4.0-alpha.3] - 2026-10-12
 
 ### Fixed
@@ -81,6 +93,7 @@ All notable changes to Certael Core are documented here. Certael follows semanti
 
 - Certael still has no permanent-ban capability. Automated analysis creates explainable findings; signed policy thresholds open cases; operators approve only bounded actions. Game state, bans, appeals, and external moderation remain owned by the integrating game.
 
+[0.4.0-alpha.4]: https://github.com/violetweather/Certael/compare/v0.4.0-alpha.3...v0.4.0-alpha.4
 [0.4.0-alpha.3]: https://github.com/violetweather/Certael/compare/v0.4.0-alpha.2...v0.4.0-alpha.3
 [0.4.0-alpha.2]: https://github.com/violetweather/Certael/compare/v0.4.0-alpha.1...v0.4.0-alpha.2
 [0.4.0-alpha.1]: https://github.com/violetweather/Certael/compare/v0.3.0-alpha.2...v0.4.0-alpha.1

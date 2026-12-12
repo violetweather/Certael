@@ -554,7 +554,10 @@ jobs:
           cp downloaded/certael-native-linux-x86_64/CERTAEL_AGENT_LICENSE staging/unreal/CERTAEL_AGENT_LICENSE
           cp downloaded/certael-native-linux-x86_64/AGENT_SOURCE_COMMIT staging/unreal/AGENT_SOURCE_COMMIT
           mkdir -p release
-          (cd staging/godot && zip -qr "../../release/certael-godot-4.7-${GITHUB_REF_NAME}.zip" .)
+          source build/dependencies.env
+          (cd staging/godot && zip -qr "../../release/certael-godot-${GODOT_VERSION}-${GITHUB_REF_NAME}.zip" .)
+          cp "release/certael-godot-${GODOT_VERSION}-${GITHUB_REF_NAME}.zip" \
+             "release/certael-godot-${GODOT_MIN_VERSION}-${GITHUB_REF_NAME}.zip"
           (cd staging/unity && tar -czf "../../release/certael-unity-6000.3-${GITHUB_REF_NAME}.tgz" .)
           mkdir -p standalone-unreal/Certael
           cp -R staging/unreal/. standalone-unreal/Certael/

@@ -22,4 +22,8 @@ engines/godot/godot-cpp/
 engines/godot/addons/certael/bin/
 engines/godot/.sconsign.dblite
 engines/godot/src/*.os
+engines/godot/src/*.obj
+samples/godot/.godot/
+samples/godot/addons/
+samples/godot/*.uid
 Certael-Website/
