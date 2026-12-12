@@ -2,6 +2,12 @@
 
 All notable changes to Certael Core are documented here. Certael follows semantic versioning for public contracts; prerelease APIs may evolve only through explicit versioned contracts and feature flags.
 
+## [Unreleased]
+
+### Added
+
+- Godot 4.8 stable support with a shared 4.7-compatible GDExtension, an offline desktop sample, Windows runtime DLL export and headless Windows and Linux CI checks.
+
 ## [0.4.0-alpha.3] - 2026-10-12
 
 ### Fixed

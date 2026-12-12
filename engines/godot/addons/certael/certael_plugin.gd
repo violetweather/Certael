@@ -8,14 +8,15 @@ class CertaelExportPreflight extends EditorExportPlugin:
 	func _supports_platform(platform: EditorExportPlatform) -> bool:
 		return platform.get_os_name() in ["Windows", "Linux", "macOS"]
 
-	func _export_begin(features: PackedStringArray, is_debug: bool, _path: String, _flags: int) -> void:
-		var binary := _binary_for(features, is_debug)
+	func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, _flags: int) -> void:
+		var binary := _binary_for(features)
 		if binary.is_empty():
 			get_export_platform().add_message(EditorExportPlatform.EXPORT_MESSAGE_ERROR,
 				"Certael", "Unsupported Certael export platform or architecture: %s" % [features])
-		elif not FileAccess.file_exists(binary):
-			get_export_platform().add_message(EditorExportPlatform.EXPORT_MESSAGE_ERROR,
-				"Certael", "Required native library is missing: %s. Install the prebuilt Certael package for this target." % binary)
+			return
+		_check_library(binary)
+		if "windows" in features:
+			_check_library("res://addons/certael/bin/certael_c_api.dll")
 		var probe := _agent_probe_for(features)
 		if probe.is_empty():
 			return
@@ -28,12 +29,16 @@ class CertaelExportPreflight extends EditorExportPlugin:
 			# open them. macOS places shared objects in the app's Frameworks folder.
 			add_shared_object(probe, features, ".")
 
-	func _binary_for(features: PackedStringArray, is_debug: bool) -> String:
-		var configuration := "template_debug" if is_debug else "template_release"
+	func _check_library(binary: String) -> void:
+		if not FileAccess.file_exists(binary):
+			get_export_platform().add_message(EditorExportPlatform.EXPORT_MESSAGE_ERROR,
+				"Certael", "Required native library is missing: %s. Install the prebuilt Certael package for this target." % binary)
+
+	func _binary_for(features: PackedStringArray) -> String:
 		if "windows" in features and "x86_64" in features:
-			return "res://addons/certael/bin/certael.windows.%s.x86_64.dll" % configuration
+			return "res://addons/certael/bin/certael.windows.template_release.x86_64.dll"
 		if "linux" in features and "x86_64" in features:
-			return "res://addons/certael/bin/libcertael.linux.%s.x86_64.so" % configuration
+			return "res://addons/certael/bin/libcertael.linux.template_release.x86_64.so"
 		if "macos" in features and "arm64" in features:
 			return "res://addons/certael/bin/libcertael.macos.template_release.arm64.dylib"
 		if "macos" in features and "x86_64" in features:

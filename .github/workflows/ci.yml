@@ -95,8 +95,24 @@ jobs:
           c++ -std=c++20 -Wall -Wextra -Werror tests/native/godot_agent_codec_smoke.cpp -o /tmp/certael-godot-agent-codec
           /tmp/certael-godot-agent-codec
 
-  godot-windows-msvc:
-    runs-on: windows-2025
+  godot-desktop:
+    name: godot-${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            platform: windows-msvc
+            target: x86_64-pc-windows-msvc
+            archive: win64.exe
+            editor: win64_console.exe
+          - os: ubuntu-24.04
+            platform: linux
+            target: x86_64-unknown-linux-gnu
+            archive: linux.x86_64
+            editor: linux.x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -104,7 +120,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
         with:
           toolchain: 1.97.0
-          targets: x86_64-pc-windows-msvc
+          targets: ${{ matrix.target }}
       - name: Install pinned SCons
         shell: pwsh
         run: |
@@ -117,15 +133,40 @@ jobs:
             throw "Expected SCons $version, got: $actual"
           }
       - name: Build Windows Godot extension with MSVC
+        if: runner.os == 'Windows'
         shell: pwsh
-        run: .\scripts\build.ps1 godot -Configuration Release -Jobs 2
+        run: .\scripts\build.ps1 godot -Configuration Release -Jobs 4
       - name: Verify Windows package files
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $extension = "engines/godot/addons/certael/bin/certael.windows.template_release.x86_64.dll"
           $runtime = "engines/godot/addons/certael/bin/certael_c_api.dll"
           if (-not (Test-Path $extension)) { throw "Missing Godot extension: $extension" }
           if (-not (Test-Path $runtime)) { throw "Missing packaged Certael runtime: $runtime" }
+      - name: Build Linux Godot extension
+        if: runner.os == 'Linux'
+        run: ./scripts/build.sh godot
+      - name: Import and run the same native add-on in both stable editors
+        shell: bash
+        run: |
+          set -euo pipefail
+          source <(tr -d '\r' < build/dependencies.env)
+          for version in "$GODOT_MIN_VERSION" "$GODOT_VERSION"; do
+            base="https://github.com/godotengine/godot-builds/releases/download/$version-stable"
+            prefix="Godot_v$version-stable"
+            archive="${prefix}_${{ matrix.archive }}.zip"
+            dir="artifacts/godot-$version"
+            mkdir -p "$dir"
+            (
+              cd "$dir"
+              curl -fsSL --retry 3 "$base/$archive" -o "$archive"
+              curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o sums.txt
+              awk -v file="$archive" '$2 == file' sums.txt | sha512sum -c -
+              unzip -q "$archive"
+            )
+            python scripts/smoke-godot.py "$dir/${prefix}_${{ matrix.editor }}" --version "$version"
+          done
 
   protocol-conformance:
     runs-on: ubuntu-24.04

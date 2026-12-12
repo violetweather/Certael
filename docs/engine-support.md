@@ -1,4 +1,4 @@
-# Godot 4.7, Unity 6000.3.16f1, and Unreal 5.8 integration
+# Godot 4.8 and 4.7, Unity 6000.3.16f1, and Unreal 5.8 integration
 
 All adapters wrap the same Rust runtime through its stable C ABI. They create
 signed request envelopes; they never authorize gameplay state. Keep the envelope
@@ -26,22 +26,40 @@ Do not serialize engine objects, arbitrary dictionaries, or user-authored JSON a
 game requests. Generate a stable binary payload from a schema and validate it on
 the server.
 
-## Godot 4.7
+<a id="godot-47"></a>
+
+## Godot 4.8 and 4.7
+
+[Godot 4.8 stable](https://godotengine.org/download/archive/4.8-stable/) is the
+primary target. The pinned [godot-cpp revision](https://github.com/godotengine/godot-cpp/commit/7d69bf214ce5f4bd2a75ce9047f606bdd536e679)
+includes the 4.8 stable API. The shared build uses `api_version=4.7` and
+`compatibility_minimum = "4.7"` so it loads on both minor versions.
+Editors, debug players and release players use the same per-platform
+`template_release` library. Windows exports also need `certael_c_api.dll`,
+which Godot copies alongside the extension.
+
+Local [smoke tests](testing.md#godot-desktop-smoke) covered the standard
+4.8, 4.7.2 and 4.7 stable editors and debug and release exports on Windows
+x86-64 and Linux x86-64 (WSL). macOS, mobile, Web, .NET editors and the
+optional Agent were outside this run. Certael remains a development preview.
 
 ### Install
 
-1. Download `certael-godot-4.7-vX.Y.Z.zip` from a verified Certael pre-release,
-   validate its checksum/attestation, and extract it into the project root.
+1. Download `certael-godot-4.8-vX.Y.Z.zip` from a verified Certael pre-release
+   that includes this adapter. Verify its checksum and attestation, then
+   extract it into the project root.
 2. Confirm `res://addons/certael` contains the platform binaries; do not compile
    Rust, C++, SCons, or `godot-cpp` for a normal installation.
 3. Enable Certael under **Project Settings → Plugins**.
 4. Export every supported target and confirm the extension loads outside the
    editor. Missing platform binaries must fail the export preflight.
 
-Maintainers and contributors may build from source with
-`./scripts/build.sh all --configuration Release` or
-`.\scripts\build.ps1 all -Configuration Release`. The scripts pin and fetch
+To try this change before a package is published, build from source with
+`./scripts/build.sh godot --configuration Release` or
+`.\scripts\build.ps1 godot -Configuration Release`. The scripts pin and fetch
 `godot-cpp`, select MSVC on Windows, and fail if the real native library is absent.
+Copy `engines/godot/addons/certael` into the project's `addons/` directory.
+Source builds omit the optional Agent probe.
 
 ### Use
 

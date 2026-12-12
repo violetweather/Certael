@@ -17,9 +17,14 @@ Choose one engine package:
 
 | Game engine | Download |
 |---|---|
-| Godot 4.7 | `certael-godot-4.7-vX.Y.Z.zip` |
+| Godot 4.8 and 4.7 | `certael-godot-4.8-vX.Y.Z.zip` |
 | Unity 6000.3 | `certael-unity-6000.3-vX.Y.Z.tgz` |
 | Unreal Engine 5.8 | `certael-unreal-5.8-vX.Y.Z.zip` |
+
+For releases that include the 4.8 adapter, the 4.7 filename is an identical
+copy for existing installers. Use just one archive. Earlier 4.7-only releases
+predate this change. To try 4.8 before a package is available, see the
+[source build instructions](engine-support.md#godot-48-and-47).
 
 Server and native integrators can instead use the `certael-managed-*` or
 `certael-native-<platform>-*` archives attached to the same release. The backend
@@ -37,8 +42,8 @@ contains both files, compare the package with the published checksum.
 On Windows PowerShell:
 
 ```powershell
-Get-FileHash .\certael-godot-4.7-vX.Y.Z.zip -Algorithm SHA256
-Select-String -Path .\checksums-sha256.txt -Pattern "certael-godot-4.7-vX.Y.Z.zip"
+Get-FileHash .\certael-godot-4.8-vX.Y.Z.zip -Algorithm SHA256
+Select-String -Path .\checksums-sha256.txt -Pattern "certael-godot-4.8-vX.Y.Z.zip"
 ```
 
 On Linux:
@@ -50,8 +55,8 @@ sha256sum --check checksums-sha256.txt --ignore-missing
 On macOS:
 
 ```bash
-shasum -a 256 certael-godot-4.7-vX.Y.Z.zip
-grep 'certael-godot-4.7-vX.Y.Z.zip' checksums-sha256.txt
+shasum -a 256 certael-godot-4.8-vX.Y.Z.zip
+grep 'certael-godot-4.8-vX.Y.Z.zip' checksums-sha256.txt
 ```
 
 The two hashes must be identical. Advanced users can also verify the attached
@@ -59,7 +64,7 @@ Sigstore bundle and GitHub artifact attestation; see [Release process](releasing
 
 ## 3. Install the engine package
 
-### Godot 4.7
+### Godot 4.8 and 4.7
 
 1. Close the Godot editor.
 2. Extract the archive into the project root. The result must contain

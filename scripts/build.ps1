@@ -16,7 +16,10 @@ rustup toolchain install $RUST_TOOLCHAIN --profile minimal
 rustup target add $Target --toolchain $RUST_TOOLCHAIN
 
 function Build-Native {
-    cargo "+$RUST_TOOLCHAIN" build --locked --release --target $Target --target-dir "$Root/target"
+    $Packages = @()
+    if ($Component -eq "godot") { $Packages = @("-p", "certael-c-api") }
+    cargo "+$RUST_TOOLCHAIN" build --locked --release @Packages --target $Target --target-dir "$Root/target"
+    if ($LASTEXITCODE -ne 0) { throw "Certael native build failed with exit code $LASTEXITCODE" }
     if (-not (Test-Path "$Root/target/$Target/release/certael_c_api.dll")) { throw "Real Certael DLL was not produced." }
     $Import = "$Root/target/$Target/release/certael_c_api.dll.lib"
     if (-not (Test-Path $Import)) { throw "MSVC import library was not produced." }

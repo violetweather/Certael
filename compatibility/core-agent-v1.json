@@ -10,9 +10,12 @@
   "agent_probe_abi_version": 1,
   "pinned_agent_source_commit": "7c52071f3e4df15bf835744ffe2628b3f7620e54",
   "certified_engines": {
-    "godot": "4.7",
+    "godot": "4.8",
     "unity": "6000.3.16f1",
     "unreal": "5.8"
+  },
+  "supported_engine_versions": {
+    "godot": ["4.7", "4.8"]
   },
   "certified_player_targets": [
     "x86_64-pc-windows-msvc",

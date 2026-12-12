@@ -10,7 +10,7 @@ development profile production-ready.
 - Rust 1.97.0 only when building native code from source
 - Docker with Compose support
 - Git and a C/C++ compiler only for source builds and native smoke tests
-- Godot 4.7, Unity 6000.3.16f1, or Unreal 5.8 only when building that adapter
+- Godot 4.8 or 4.7, Unity 6000.3.16f1, or Unreal 5.8 for the corresponding adapter
 - An authoritative game server; listen servers and peer hosts are lower assurance
 
 Confirm the repository builds before integration:
