@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -136,32 +137,35 @@ public static class RegionTransferGrantV1Codec
 
 public sealed class RegionTransferGrantSigner
 {
-    private readonly ECDsa _key; private readonly string _keyId;
-    public RegionTransferGrantSigner(ECDsa key, string keyId)
+    private readonly ECDsa _key; private readonly string _keyId; private readonly MLDsa? _postQuantumKey;
+    // When set, grants carry a hybrid ECDSA + ML-DSA signature.
+    public RegionTransferGrantSigner(ECDsa key, string keyId, MLDsa? postQuantumKey = null)
     {
         if (key.KeySize != 256 || string.IsNullOrWhiteSpace(keyId) || keyId.Length > 128
             || keyId.Any(character => !char.IsAsciiLetterOrDigit(character)
                 && character is not ('.' or '_' or '-' or ':')))
             throw new RegionTransferGrantException("Region transfer signing key is invalid.");
-        _key = key; _keyId = keyId;
+        _key = key; _keyId = keyId; _postQuantumKey = postQuantumKey;
     }
     public SignedRegionTransferGrant Sign(RegionTransferGrantV1 value)
     {
         byte[] canonical = RegionTransferGrantV1Codec.Encode(value);
         byte[] digest = SHA256.HashData(canonical);
-        return new(canonical, digest, _key.SignHash(digest), _keyId);
+        return new(canonical, digest, HybridSignature.SignDigest(_key, _postQuantumKey, digest), _keyId);
     }
     public static RegionTransferGrantV1 Verify(SignedRegionTransferGrant signed,
-        IReadOnlyDictionary<string, ECDsa> keys, DateTimeOffset now)
+        IReadOnlyDictionary<string, ECDsa> keys, DateTimeOffset now,
+        IReadOnlyDictionary<string, MLDsa>? postQuantumKeys = null)
     {
         if (signed.CanonicalGrant is null or { Length: < 1 or > RegionTransferGrantV1Codec.MaximumBytes }
             || signed.Digest is not { Length: 32 }
-            || signed.Signature is null or { Length: < 64 or > 512 }
+            || signed.Signature is null or { Length: < 64 or > HybridSignature.MaximumLength }
             || string.IsNullOrWhiteSpace(signed.KeyId) || signed.KeyId.Length > 128
             || !keys.TryGetValue(signed.KeyId, out ECDsa? key) || key.KeySize != 256
             || !CryptographicOperations.FixedTimeEquals(
                 SHA256.HashData(signed.CanonicalGrant), signed.Digest)
-            || !key.VerifyHash(signed.Digest, signed.Signature))
+            || !HybridSignature.VerifyDigest(key,
+                HybridSignature.PostQuantumKey(postQuantumKeys, signed.KeyId), signed.Digest, signed.Signature))
             throw new RegionTransferGrantException("Region transfer signature is invalid.");
         RegionTransferGrantV1 grant = RegionTransferGrantV1Codec.Decode(signed.CanonicalGrant);
         if (grant.ExpiresAt <= now || grant.IssuedAt > now

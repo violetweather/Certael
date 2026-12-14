@@ -28,6 +28,45 @@ public sealed class PersistenceIntegrationTests
 {
     [Fact]
     [Trait("Category", "Integration")]
+    public async Task AppleStoreConsumesOnlyOnePendingProofAndRetainsCounters()
+    {
+        string? cs = Environment.GetEnvironmentVariable("CERTAEL_TEST_POSTGRES");
+        if (cs is null) { Assert.Skip("CERTAEL_TEST_POSTGRES is not configured."); return; }
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = NpgsqlDataSource.Create(cs);
+        await using var schema = db.CreateCommand(Samples.Mobile.PostgresAppAttestStore.Schema);
+        await schema.ExecuteNonQueryAsync(ct);
+        var store = new Samples.Mobile.PostgresAppAttestStore(db);
+        var second = new Samples.Mobile.PostgresAppAttestStore(db);
+        var key = new AppAttestEnrollment("test.app", Guid.NewGuid().ToString(), Guid.NewGuid().ToString(),
+            [1,2,3], [], false);
+        Assert.True(await store.RegisterVerifiedAsync(key,ct));
+        Assert.False(await second.RegisterVerifiedAsync(key with { Subject = "other" },ct));
+        var nonce = await store.IssueAsync(key.AppId,false,key.KeyId,key.Subject,ct);
+        Assert.Null(await store.ResolveAsync(key.AppId,key.Subject,nonce,true,ct));
+        Assert.Null(await store.ResolveAsync(key.AppId,"other",nonce,false,ct));
+        var replies = await Task.WhenAll(store.ResolveAsync(key.AppId,key.Subject,nonce,false,ct).AsTask(),
+            second.ResolveAsync(key.AppId,key.Subject,nonce,false,ct).AsTask());
+        var resolved = Assert.Single(replies, item => item is not null)!;
+        var answers = await Task.WhenAll(store.AdvanceAsync(resolved,2,ct).AsTask(),
+            second.AdvanceAsync(resolved,2,ct).AsTask());
+        Assert.Single(answers, value => value);
+        Assert.False(await store.RegisterVerifiedAsync(key,ct));
+        Assert.False(await second.AdvanceAsync(resolved,1,ct));
+        Assert.True(await second.AdvanceAsync(resolved,3,ct));
+        await using var cleanup = db.CreateCommand("DELETE FROM game_apple_keys WHERE subject=$1");
+        cleanup.Parameters.AddWithValue(key.Subject);
+        await cleanup.ExecuteNonQueryAsync(ct);
+        Assert.False(await store.AdvanceAsync(resolved,4,ct));
+    }
+
+    private sealed class SlowClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow.AddMinutes(-1);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
     public async Task PostgresPersistsSessionsOutboxResultsAndTenantIsolatedEvidence()
     {
         string? connectionString = Environment.GetEnvironmentVariable("CERTAEL_TEST_POSTGRES");
@@ -111,6 +150,9 @@ public sealed class PersistenceIntegrationTests
         var durableTickets = new PostgresTicketRedemptionStore(dataSource);
         Assert.False(await durableTickets.TryRedeemAsync("tenant/escape", "test",
             Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(1), token));
+        var slowServer = new PostgresTicketRedemptionStore(dataSource, new SlowClock());
+        Assert.False(await slowServer.TryRedeemAsync("tenant-a", "test", Guid.NewGuid(),
+            DateTimeOffset.UtcNow.AddSeconds(-5), token));
         Guid durableTicket = Guid.NewGuid();
         DateTimeOffset durableTicketExpiry = DateTimeOffset.UtcNow.AddMinutes(1);
         bool[] ticketRedemptions = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ =>
@@ -156,7 +198,7 @@ public sealed class PersistenceIntegrationTests
         Assert.Equal("server-a", initialHealth.AuthoritativeServerId);
         Assert.Null(initialHealth.LastReportAt);
         var agentReport = new AgentIntegrityReport(1, "agent-a", 1, agentChallenge,
-            DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "build", new byte[32], [],
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "build", new byte[32], [new("game.content","changed")],
             new byte[32], new byte[64]);
         byte[] canonicalAgentReport = AgentReportCodec.Encode(agentReport);
         byte[] agentDigest = AgentReportCodec.Digest(agentReport);
@@ -167,6 +209,7 @@ public sealed class PersistenceIntegrationTests
         Assert.Equal(1, agentCommits.Count(value => value));
         AgentStoredHealth? reportedHealth = await agentStore.HealthAsync("tenant-a", "agent-a", token);
         Assert.NotNull(reportedHealth?.LastReportAt);
+        Assert.Equal("changed", reportedHealth.ContentStatus);
         await using (NpgsqlCommand retention = dataSource.CreateCommand(
             "SELECT expires_at FROM certael_agent_reports WHERE tenant_id='tenant-a' " +
             "AND agent_session_id='agent-a' AND sequence=1"))

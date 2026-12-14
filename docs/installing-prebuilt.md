@@ -1,30 +1,25 @@
 # Install a prebuilt Certael package
 
-This is the shortest path for game developers. A normal installation does not
-require Rust, SCons, `godot-cpp`, Visual Studio Build Tools, or MinGW.
-
-> Certael releases are currently pre-1.0 development previews. Use the package
-> that exactly matches the engine and platform versions shown below, and test it
-> in a non-production environment before protecting real players.
+For an existing [Core 0.4.0-alpha.4 installation](platform-upgrade.md),
+preserve the old files and use matching 0.5.0-alpha.1 archives. For an
+existing managed suite choose [Update](suite-installer.md#update-from-core-040-alpha4).
+A prebuilt engine package requires no local native compiler.
 
 ## 1. Download from the official release
 
 Open the [Certael Releases page](https://github.com/violetweather/Certael/releases)
-and select the newest successful pre-release. Do not use files copied to an
+and select exactly `v0.5.0-alpha.1` once available. Do not use files copied to an
 unofficial mirror.
 
 Choose one engine package:
 
 | Game engine | Download |
 |---|---|
-| Godot 4.8 and 4.7 | `certael-godot-4.8-vX.Y.Z.zip` |
-| Unity 6000.3 | `certael-unity-6000.3-vX.Y.Z.tgz` |
-| Unreal Engine 5.8 | `certael-unreal-5.8-vX.Y.Z.zip` |
+| Godot 4.8 and 4.7 | `certael-godot-4.8-v0.5.0-alpha.1.zip` |
+| Unity 6000.3 | `certael-unity-6000.3-v0.5.0-alpha.1.tgz` |
+| Unreal Engine 5.8 | `certael-unreal-5.8-v0.5.0-alpha.1.zip` |
 
-For releases that include the 4.8 adapter, the 4.7 filename is an identical
-copy for existing installers. Use just one archive. Earlier 4.7-only releases
-predate this change. To try 4.8 before a package is available, see the
-[source build instructions](engine-support.md#godot-48-and-47).
+The 4.7 ZIP is an alias for the same Godot add-on. Install one copy only. Preserve custom schemas and replace the entire previous add-on.
 
 Server and native integrators can instead use the `certael-managed-*` or
 `certael-native-<platform>-*` archives attached to the same release. The backend
@@ -42,8 +37,8 @@ contains both files, compare the package with the published checksum.
 On Windows PowerShell:
 
 ```powershell
-Get-FileHash .\certael-godot-4.8-vX.Y.Z.zip -Algorithm SHA256
-Select-String -Path .\checksums-sha256.txt -Pattern "certael-godot-4.8-vX.Y.Z.zip"
+Get-FileHash .\certael-godot-4.8-v0.5.0-alpha.1.zip -Algorithm SHA256
+Select-String -Path .\checksums-sha256.txt -Pattern "certael-godot-4.8-v0.5.0-alpha.1.zip"
 ```
 
 On Linux:
@@ -55,8 +50,8 @@ sha256sum --check checksums-sha256.txt --ignore-missing
 On macOS:
 
 ```bash
-shasum -a 256 certael-godot-4.8-vX.Y.Z.zip
-grep 'certael-godot-4.8-vX.Y.Z.zip' checksums-sha256.txt
+shasum -a 256 certael-godot-4.8-v0.5.0-alpha.1.zip
+grep 'certael-godot-4.8-v0.5.0-alpha.1.zip' checksums-sha256.txt
 ```
 
 The two hashes must be identical. Advanced users can also verify the attached
@@ -80,7 +75,7 @@ uses that package layout to find each platform library.
 
 1. Open **Window → Package Management → Package Manager**.
 2. Select **+ → Add package from tarball**.
-3. Choose `certael-unity-6000.3-vX.Y.Z.tgz` without extracting it.
+3. Choose `certael-unity-6000.3-v0.5.0-alpha.1.tgz` without extracting it.
 4. Open Certael's editor diagnostics and confirm the native library is available.
 5. Test both an Editor session and an IL2CPP development player.
 

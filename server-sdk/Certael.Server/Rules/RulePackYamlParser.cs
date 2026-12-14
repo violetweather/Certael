@@ -98,11 +98,13 @@ public sealed class RulePackYamlParser(
 
     private static object? ParseConstant(YamlNode node)
     {
-        string value = RequireScalar(node, "A constant must be scalar.").Value ?? "";
+        var scalar = RequireScalar(node, "A constant must be scalar.");
+        string value = scalar.Value ?? "";
+        if (scalar.Style != YamlDotNet.Core.ScalarStyle.Plain) return value;
         if (value == "null") return null;
         if (bool.TryParse(value, out bool boolean)) return boolean;
         if (long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long integer)) return integer;
-        if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal number)) return number;
+        if (decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal number)) return number;
         return value;
     }
 

@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -10,7 +11,8 @@ public sealed record WasmRuleProfile(string ProfileId, string Version, string Te
 public sealed record SignedWasmRuleProfile(byte[] CanonicalProfile, byte[] Signature,
     string KeyId, byte[] Digest);
 
-public sealed class WasmRuleProfileSigner(ECDsa key, string keyId)
+/// <remarks>When set, profiles carry a hybrid ECDSA + ML-DSA signature.</remarks>
+public sealed class WasmRuleProfileSigner(ECDsa key, string keyId, MLDsa? postQuantumKey = null)
 {
     private static readonly JsonSerializerOptions CanonicalJson = new()
     {
@@ -23,21 +25,22 @@ public sealed class WasmRuleProfileSigner(ECDsa key, string keyId)
         byte[] canonical = EncodeCanonical(profile);
         if (key.KeySize != 256 || !Identifier(keyId))
             throw new WasmRuleException("WASM profile signing key is invalid.");
-        return new(canonical, key.SignData(canonical, HashAlgorithmName.SHA256), keyId,
+        return new(canonical, HybridSignature.Sign(key, postQuantumKey, canonical), keyId,
             SHA256.HashData(canonical));
     }
 
     public static WasmRuleProfile Verify(SignedWasmRuleProfile signed,
-        IReadOnlyDictionary<string, ECDsa> keys, DateTimeOffset now)
+        IReadOnlyDictionary<string, ECDsa> keys, DateTimeOffset now,
+        IReadOnlyDictionary<string, MLDsa>? postQuantumKeys = null)
     {
         if (signed.CanonicalProfile is null or { Length: < 1 or > 64 * 1024 }
-            || signed.Signature is null or { Length: < 64 or > 512 }
+            || signed.Signature is null or { Length: < 64 or > HybridSignature.MaximumLength }
             || signed.Digest is not { Length: 32 } || !Identifier(signed.KeyId)
             || !keys.TryGetValue(signed.KeyId, out ECDsa? key) || key.KeySize != 256
             || !CryptographicOperations.FixedTimeEquals(
                 SHA256.HashData(signed.CanonicalProfile), signed.Digest)
-            || !key.VerifyData(signed.CanonicalProfile, signed.Signature,
-                HashAlgorithmName.SHA256))
+            || !HybridSignature.Verify(key, HybridSignature.PostQuantumKey(postQuantumKeys, signed.KeyId),
+                signed.CanonicalProfile, signed.Signature))
             throw new WasmRuleException("WASM profile signature is invalid.");
         WasmRuleProfile profile = DecodeCanonical(signed.CanonicalProfile);
         if (profile.ExpiresAt <= now)
@@ -85,11 +88,11 @@ public sealed class WasmRuleProfileSigner(ECDsa key, string keyId)
 }
 
 public sealed class WasmRuleProfileVerifier(IReadOnlyDictionary<string, ECDsa> keys,
-    TimeProvider clock)
+    TimeProvider clock, IReadOnlyDictionary<string, MLDsa>? postQuantumKeys = null)
 {
     public bool Verify(SignedWasmRuleProfile signed)
     {
-        try { WasmRuleProfileSigner.Verify(signed, keys, clock.GetUtcNow()); return true; }
+        try { WasmRuleProfileSigner.Verify(signed, keys, clock.GetUtcNow(), postQuantumKeys); return true; }
         catch (WasmRuleException) { return false; }
     }
 }

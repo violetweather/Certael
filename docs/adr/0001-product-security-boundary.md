@@ -13,3 +13,7 @@ and appeals. Certael will not ship a kernel driver.
 The SDK prioritizes typed intent, authoritative validation, atomic mutation, and
 explainable evidence. It does not present possession proofs or user-mode
 integrity as proof of honest play.
+
+## Upgrade checks
+
+The [0.5.0-alpha.1 rollout](../platform-upgrade.md) keeps game state authoritative on the server. Inventory and mobile proof results remain evidence for review.

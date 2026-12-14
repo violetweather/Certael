@@ -1,0 +1,161 @@
+{{- if .Values.eventWorker.enabled }}
+{{- $component := "event-worker" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "certael.fullname" . }}-event-worker
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  replicas: {{ .Values.eventWorker.replicas }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "certael.selector" (dict "root" . "component" $component) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "certael.selector" (dict "root" . "component" $component) | nindent 8 }}
+      annotations:
+        checksum/notifications: {{ .Values.eventWorker.notifications | toJson | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "certael.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with (include "certael.trustInit" .) }}
+      initContainers:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: event-worker
+          image: {{ include "certael.image" (dict "root" . "image" .Values.eventWorker.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          env:
+            {{- include "certael.commonEnv" . | nindent 12 }}
+            {{- include "certael.connectionEnv" (dict "root" . "redis" false) | nindent 12 }}
+            - name: Nats__Url
+              value: {{ .Values.nats.url | quote }}
+            {{- include "certael.tenantEnv" (dict "root" . "prefix" "EventWorker") | nindent 12 }}
+            {{- include "certael.flattenEnv" (dict "prefix" "EventWorker" "values" .Values.eventWorker.settings) | nindent 12 }}
+            {{- with .Values.eventWorker.notifications }}
+            - name: Notifications__Enabled
+              value: {{ .enabled | quote }}
+            {{- if .consoleBaseUrl }}
+            - name: Notifications__ConsoleBaseUrl
+              value: {{ .consoleBaseUrl | quote }}
+            {{- end }}
+            {{- range $index, $endpoint := .endpoints }}
+            {{- include "certael.flattenEnv" (dict "prefix" (printf "Notifications__Endpoints__%d" $index) "values" $endpoint) | nindent 12 }}
+            {{- end }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.eventWorker.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "certael.trustMounts" . | nindent 12 }}
+            {{- if .Values.eventWorker.notifications.enabled }}
+            - { name: notifications, mountPath: /run/secrets/certael-notifications, readOnly: true }
+            {{- end }}
+      volumes:
+        {{- include "certael.trustVolumes" . | nindent 8 }}
+        {{- if .Values.eventWorker.notifications.enabled }}
+        - name: notifications
+          secret:
+            secretName: {{ .Values.eventWorker.notifications.secret }}
+            defaultMode: 0400
+        {{- end }}
+      {{- with .Values.eventWorker.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.eventWorker.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.eventWorker.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+{{- end }}
+{{- if .Values.analyticsWorker.enabled }}
+{{- $component := "analytics-worker" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "certael.fullname" . }}-analytics-worker
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  replicas: {{ .Values.analyticsWorker.replicas }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "certael.selector" (dict "root" . "component" $component) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "certael.selector" (dict "root" . "component" $component) | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "certael.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with (include "certael.trustInit" .) }}
+      initContainers:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: analytics-worker
+          image: {{ include "certael.image" (dict "root" . "image" .Values.analyticsWorker.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          env:
+            {{- include "certael.commonEnv" . | nindent 12 }}
+            {{- include "certael.connectionEnv" (dict "root" . "redis" true) | nindent 12 }}
+            - name: Nats__Url
+              value: {{ .Values.nats.url | quote }}
+            - name: ClickHouse__Url
+              value: {{ .Values.clickhouse.url | quote }}
+            - name: ClickHouse__Database
+              value: {{ .Values.clickhouse.database | quote }}
+            {{- if .Values.clickhouse.existingSecret }}
+            - name: ClickHouse__Username
+              valueFrom: { secretKeyRef: { name: {{ .Values.clickhouse.existingSecret }}, key: username } }
+            - name: ClickHouse__Password
+              valueFrom: { secretKeyRef: { name: {{ .Values.clickhouse.existingSecret }}, key: password } }
+            {{- end }}
+            {{- include "certael.tenantEnv" (dict "root" . "prefix" "AnalyticsWorker") | nindent 12 }}
+            {{- include "certael.flattenEnv" (dict "prefix" "AnalyticsWorker" "values" .Values.analyticsWorker.settings) | nindent 12 }}
+          resources:
+            {{- toYaml .Values.analyticsWorker.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "certael.trustMounts" . | nindent 12 }}
+      volumes:
+        {{- include "certael.trustVolumes" . | nindent 8 }}
+      {{- with .Values.analyticsWorker.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.analyticsWorker.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.analyticsWorker.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

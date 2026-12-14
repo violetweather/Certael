@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.DataProtection;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 LoadExternalConfiguration(builder);
@@ -17,6 +18,12 @@ builder.Services.AddHealthChecks();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddAntiforgery(options => options.HeaderName = "X-Certael-CSRF");
+// Several console replicas must share one key ring, or a cookie issued by one
+// replica cannot be read by another. Point this at a shared, access-controlled volume.
+IDataProtectionBuilder dataProtection = builder.Services.AddDataProtection()
+    .SetApplicationName("certael-console");
+if (builder.Configuration["DataProtection:KeyDirectory"] is { Length: > 0 } keyDirectory)
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
@@ -57,6 +64,8 @@ builder.Services.AddScoped<DelegatedCoreTokenProvider>();
 builder.Services.AddSingleton<DelegatedCoreTokenCache>();
 
 WebApplication app = builder.Build();
+// First in the pipeline, so static files, redirects, and errors all carry the headers.
+app.UseConsoleSecurityHeaders();
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
 app.UseDefaultFiles();
@@ -64,27 +73,21 @@ app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = context =>
     {
-        string cache = context.File.Name.Equals("index.html", StringComparison.OrdinalIgnoreCase)
-            ? "no-cache" : "public,max-age=31536000,immutable";
+        // Only Vite's content-hashed bundle files under /assets/ may be cached forever.
+        // index.html and unhashed public files (favicon.svg) are revalidated.
+        string cache = context.Context.Request.Path.StartsWithSegments("/assets",
+                StringComparison.OrdinalIgnoreCase)
+            ? "public,max-age=31536000,immutable" : "no-cache";
         context.Context.Response.Headers.CacheControl = cache;
     }
 });
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
-app.Use(async (context, next) =>
-{
-    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
-    context.Response.Headers["Referrer-Policy"] = "no-referrer";
-    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
-    context.Response.Headers["Content-Security-Policy"] =
-        "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'";
-    await next();
-});
 
 app.MapHealthChecks("/healthz");
 app.MapGet("/bff/login", (string? returnUrl) => Results.Challenge(
-    new AuthenticationProperties { RedirectUri = SafeReturnUrl(returnUrl) },
+    new AuthenticationProperties { RedirectUri = ConsoleDestination.LocalReturn(returnUrl) },
     [OpenIdConnectDefaults.AuthenticationScheme]));
 app.MapPost("/bff/logout", async (HttpContext context, IAntiforgery antiforgery) =>
 {
@@ -125,6 +128,51 @@ RouteGroupBuilder evidence = app.MapGroup("/bff/api/evidence").RequireAuthorizat
 evidence.MapGet("/page", ForwardGet);
 evidence.MapGet("/{verdictId:guid}", ForwardGet);
 
+app.MapGet("/bff/api/overview", ForwardGet).RequireAuthorization();
+app.MapGet("/bff/api/status/compatibility", ForwardGet).RequireAuthorization();
+app.MapGet("/bff/api/audit/page", ForwardGet).RequireAuthorization();
+app.MapGet("/bff/api/notifications/deliveries", ForwardGet).RequireAuthorization();
+
+RouteGroupBuilder economy = app.MapGroup("/bff/api/economy").RequireAuthorization();
+economy.MapGet("/findings", ForwardGet);
+economy.MapGet("/profiles", ForwardGet);
+
+RouteGroupBuilder relationships = app.MapGroup("/bff/api/relationships").RequireAuthorization();
+relationships.MapGet("/findings", ForwardGet);
+relationships.MapGet("/graph", ForwardGet);
+relationships.MapGet("/profiles", ForwardGet);
+
+RouteGroupBuilder playerReports = app.MapGroup("/bff/api/player-reports").RequireAuthorization();
+playerReports.MapGet("/", ForwardGet);
+playerReports.MapPost("/{reportId:guid}/triage", ForwardMutation);
+
+RouteGroupBuilder administration = app.MapGroup("/bff/api/admin").RequireAuthorization();
+administration.MapGet("/agent-policies", ForwardGet);
+administration.MapGet("/agent-policies/{policyId}", ForwardGet);
+administration.MapPost("/agent-policies/{policyId}/approve", ForwardMutation);
+administration.MapPost("/agent-policies/{policyId}/promote", ForwardMutation);
+administration.MapPost("/agent-policies/{policyId}/retire", ForwardMutation);
+administration.MapGet("/agent-builds", ForwardGet);
+administration.MapPost("/agent-builds/revoke", ForwardMutation);
+administration.MapGet("/configurations", ForwardGet);
+administration.MapPost("/configurations/{kind}/{artifactId}/{version}/approve", ForwardMutation);
+administration.MapPost("/configurations/{kind}/{artifactId}/{version}/promote", ForwardMutation);
+administration.MapPost("/configurations/{kind}/{artifactId}/{version}/retire", ForwardMutation);
+administration.MapPost("/configurations/{kind}/rollback", ForwardMutation);
+administration.MapGet("/sessions", ForwardGet);
+administration.MapPost("/sessions/{sessionId}/revoke", ForwardMutation);
+administration.MapPost("/compatibility/check", ForwardMutation);
+administration.MapGet("/privacy/export-player", ForwardGet);
+administration.MapPost("/privacy/delete-player", ForwardMutation);
+administration.MapGet("/tenancy", ForwardGet);
+administration.MapPut("/tenancy/games/{gameId}", ForwardPut);
+administration.MapPut("/tenancy/environments/{targetEnvironmentId}", ForwardPut);
+administration.MapPut("/tenancy/bindings/{gameId}/{targetEnvironmentId}", ForwardPut);
+
+RouteGroupBuilder platform = app.MapGroup("/bff/api/platform").RequireAuthorization();
+platform.MapGet("/tenants", ForwardGet);
+platform.MapPut("/tenants/{targetTenantId}", ForwardPut);
+
 app.Map("/bff/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 
@@ -154,8 +202,9 @@ static async Task<IResult> ForwardPut(HttpContext context,
 static async Task<IResult> ForwardAsync(HttpContext context, IHttpClientFactory clients,
     DelegatedCoreTokenProvider tokens, HttpMethod method, CancellationToken cancellationToken)
 {
-    string corePath = context.Request.Path.Value!.Replace("/bff/api", "/v1", StringComparison.Ordinal)
-        + context.Request.QueryString;
+    string? route = ConsoleDestination.CoreRoute(context.Request.Path.Value);
+    if (route is null) return Results.BadRequest();
+    string corePath = route + context.Request.QueryString.ToUriComponent();
     using var request = new HttpRequestMessage(method, corePath);
     request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
         await tokens.GetAsync(cancellationToken));
@@ -170,13 +219,17 @@ static async Task<IResult> ForwardAsync(HttpContext context, IHttpClientFactory 
     context.Response.StatusCode = (int)response.StatusCode;
     context.Response.ContentType = response.Content.Headers.ContentType?.ToString()
         ?? "application/problem+json";
+    if (response.Content.Headers.ContentDisposition is { } disposition)
+        context.Response.Headers.ContentDisposition = disposition.ToString();
+    if (response.Headers.RetryAfter is { } retryAfter)
+        context.Response.Headers.RetryAfter = retryAfter.ToString();
     await context.Response.Body.WriteAsync(body, cancellationToken);
     return Results.Empty;
 }
 
 static SocketsHttpHandler CertificateHandler(X509Certificate2 certificate)
 {
-    var handler = new SocketsHttpHandler();
+    var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
     handler.SslOptions.ClientCertificates = new X509CertificateCollection { certificate };
     handler.PooledConnectionLifetime = TimeSpan.FromMinutes(5);
     return handler;
@@ -207,8 +260,23 @@ static string Required(IConfiguration configuration, string key) =>
     configuration[key] is { Length: > 0 } value ? value
         : throw new InvalidOperationException($"{key} is required.");
 
-static string SafeReturnUrl(string? value) =>
-    value is { Length: > 0 } && value.StartsWith('/') && !value.StartsWith("//") ? value : "/";
+public static class ConsoleDestination
+{
+    public static string LocalReturn(string? value) =>
+        value is { Length: > 0 } && value.StartsWith('/') && !value.StartsWith("//")
+        && !value.Contains('\\') && !value.Any(char.IsControl) ? value : "/";
+
+    // Called only after endpoint routing has selected an allowed BFF route.
+    public static string? CoreRoute(string? path)
+    {
+        const string prefix = "/bff/api/";
+        if (path is null || !path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+        string[] segments = path[prefix.Length..].TrimEnd('/').Split('/');
+        if (segments.Any(segment => segment is "" or "." or ".." || segment.Contains('%')
+            || segment.Contains('\\') || segment.Any(char.IsControl))) return null;
+        return "/v1/" + string.Join("/", segments.Select(Uri.EscapeDataString));
+    }
+}
 
 public sealed class DelegatedCoreTokenProvider(
     IHttpContextAccessor accessor, IHttpClientFactory clients, IConfiguration configuration,
@@ -222,8 +290,14 @@ public sealed class DelegatedCoreTokenProvider(
             ?? throw new InvalidOperationException("The operator session has no access token.");
         string audience = configuration["TokenExchange:Audience"]
             ?? configuration["Core:Audience"] ?? "certael-api";
+        // Read scopes are delegated by default. Mutating administration scopes
+        // (approvals, revocations, privacy deletion, tenancy writes) must be added
+        // explicitly through TokenExchange:Scopes.
         string scopes = configuration["TokenExchange:Scopes"]
-            ?? "evidence:read cases:read cases:write cases:act privacy:export";
+            ?? "evidence:read cases:read cases:write cases:act privacy:export overview:read "
+            + "economy:read agent-policies:read agent-builds:read configurations:read "
+            + "sessions:read audit:read notifications:read player-reports:read "
+            + "player-reports:triage tenancy:read compatibility:read";
         string cacheKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"{subjectToken}\0{audience}\0{scopes}\0{certificate.Thumbprint}")));
         return await cache.GetAsync(cacheKey, clock.GetUtcNow(), async () =>

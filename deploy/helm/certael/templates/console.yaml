@@ -1,0 +1,166 @@
+{{- if .Values.console.enabled }}
+{{- $component := "console" }}
+{{- $settings := deepCopy .Values.console.appsettings }}
+{{- if not $settings.Core.BaseUrl }}
+{{- $_ := set $settings.Core "BaseUrl" (printf "https://%s-api.%s.svc:%v" (include "certael.fullname" .) .Release.Namespace .Values.api.service.port) }}
+{{- end }}
+{{- $_ := set $settings "WorkloadIdentity" (dict "CertificatePath" "/run/secrets/certael-console/workload.pfx") }}
+{{- if gt (int .Values.console.replicas) 1 }}
+{{- $_ := set $settings "DataProtection" (dict "KeyDirectory" "/var/lib/certael-console/keys") }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "certael.fullname" . }}-console
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+data:
+  appsettings.Certael.json: |
+    {{- $settings | toPrettyJson | nindent 4 }}
+---
+{{- if gt (int .Values.console.replicas) 1 }}
+# Shared Data Protection key ring so any replica can read any session cookie.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "certael.fullname" . }}-console-keys
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteMany]
+  resources:
+    requests:
+      storage: 64Mi
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "certael.fullname" . }}-console
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  replicas: {{ .Values.console.replicas }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "certael.selector" (dict "root" . "component" $component) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "certael.selector" (dict "root" . "component" $component) | nindent 8 }}
+      annotations:
+        checksum/config: {{ $settings | toJson | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "certael.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with (include "certael.trustInit" .) }}
+      initContainers:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: console
+          image: {{ include "certael.image" (dict "root" . "image" .Values.console.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          env:
+            {{- include "certael.commonEnv" . | nindent 12 }}
+            - name: ASPNETCORE_URLS
+              value: http://+:8080
+            - name: ASPNETCORE_FORWARDEDHEADERS_ENABLED
+              value: "true"
+            - name: CERTAEL_CONSOLE_CONFIG
+              value: /run/certael/appsettings.Certael.json
+            - name: Authentication__ClientSecret
+              valueFrom: { secretKeyRef: { name: {{ .Values.console.secret }}, key: oidc-client-secret } }
+            - name: TokenExchange__ClientSecret
+              valueFrom: { secretKeyRef: { name: {{ .Values.console.secret }}, key: exchange-client-secret } }
+            - name: WorkloadIdentity__CertificatePassword
+              valueFrom: { secretKeyRef: { name: {{ .Values.console.secret }}, key: workload-password, optional: true } }
+          ports:
+            - { name: http, containerPort: 8080, protocol: TCP }
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.console.resources | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /run/certael, readOnly: true }
+            - { name: identity, mountPath: /run/secrets/certael-console, readOnly: true }
+            {{- if gt (int .Values.console.replicas) 1 }}
+            - { name: keys, mountPath: /var/lib/certael-console/keys }
+            {{- end }}
+            {{- include "certael.trustMounts" . | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "certael.fullname" . }}-console
+        - name: identity
+          secret:
+            secretName: {{ .Values.console.secret }}
+            items:
+              - { key: workload.pfx, path: workload.pfx }
+            defaultMode: 0400
+        {{- if gt (int .Values.console.replicas) 1 }}
+        - name: keys
+          persistentVolumeClaim:
+            claimName: {{ include "certael.fullname" . }}-console-keys
+        {{- end }}
+        {{- include "certael.trustVolumes" . | nindent 8 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "certael.fullname" . }}-console
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  type: {{ .Values.console.service.type }}
+  selector:
+    {{- include "certael.selector" (dict "root" . "component" $component) | nindent 4 }}
+  ports:
+    - { name: http, port: {{ .Values.console.service.port }}, targetPort: http, protocol: TCP }
+{{- if .Values.console.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "certael.fullname" . }}-console
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+  {{- with .Values.console.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.console.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  tls:
+    - hosts: [{{ .Values.console.ingress.host | quote }}]
+      secretName: {{ .Values.console.ingress.tlsSecret }}
+  rules:
+    - host: {{ .Values.console.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "certael.fullname" . }}-console
+                port: { name: http }
+{{- end }}
+{{- end }}

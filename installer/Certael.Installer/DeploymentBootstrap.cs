@@ -36,6 +36,7 @@ public static class CertaelDeploymentBootstrap
         string environment = $"""
             CERTAEL_VERSION={request.ReleaseTag}
             CERTAEL_TENANT_ID={request.TenantId}
+            CERTAEL_CLICKHOUSE_PASSWORD={Convert.ToHexString(RandomNumberGenerator.GetBytes(32))}
             CERTAEL_POSTGRES_CONNECTION_STRING=Host=postgres;Port=5432;Database=certael;Username=certael;Password={postgresPassword}
             CERTAEL_COORDINATOR_POSTGRES_CONNECTION_STRING=Host=control-postgres;Port=5432;Database=certael_control;Username=certael_coordinator;Password={coordinatorPassword}
             CERTAEL_COORDINATOR_SIGNING_KEY_ID={keyId}

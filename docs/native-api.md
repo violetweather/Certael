@@ -1,5 +1,7 @@
 # Native C and C++ API
 
+[Core 0.4.0-alpha.4 to 0.5.0-alpha.1](platform-upgrade.md#update-the-game) retains C ABI v1. Replace the header and native library together. Match the target architecture and runtime, then perform the [engine checks](testing.md) on the exported game.
+
 The native API is a versioned C ABI backed by the Rust runtime. Engine adapters
 use the same functions; the C++ header adds ownership-safe RAII without changing
 the ABI. The native client creates authenticated request envelopes. It never

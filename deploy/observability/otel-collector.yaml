@@ -1,0 +1,50 @@
+# OpenTelemetry Collector configuration for Certael.
+#
+# Certael services push OTLP when OTEL_EXPORTER_OTLP_ENDPOINT is set. This collector
+# receives OTLP and exposes Prometheus metrics on :8889 for scraping. Point traces
+# and logs at your own backend by replacing the debug exporter.
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: 0.0.0.0:4317 }
+      http: { endpoint: 0.0.0.0:4318 }
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+  batch: {}
+  # Player identifiers must never become metric labels. Certael does not emit them,
+  # but drop the attribute defensively in case a game server adds one.
+  attributes/drop-player:
+    actions:
+      - { key: certael.player, action: delete }
+      - { key: certael.player_subject, action: delete }
+
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true
+  debug:
+    verbosity: basic
+
+extensions:
+  health_check: { endpoint: 0.0.0.0:13133 }
+
+service:
+  extensions: [health_check]
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/drop-player, batch]
+      exporters: [prometheus]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug]

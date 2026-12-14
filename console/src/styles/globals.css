@@ -1,0 +1,200 @@
+@import "tailwindcss";
+@import "./theme.css";
+@import "./typography.css";
+
+/* Logical direction variants used by the BoardUI components. */
+@custom-variant rtl (&:dir(rtl));
+@custom-variant ltr (&:dir(ltr));
+
+/* ---------------------------------------------------------------------------
+ * Theme selection. Tokens in theme.css use light-dark(), which follows the
+ * used color-scheme. Without a stored choice the console follows the
+ * operating system; lib/theme.ts adds .dark or .light for a manual choice.
+ * --------------------------------------------------------------------------- */
+@layer base {
+  :root {
+    color-scheme: light dark;
+    background-color: var(--color-background-full);
+    font-family: var(--font-sans);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+  }
+  :root.dark { color-scheme: dark; }
+  :root.light { color-scheme: light; }
+
+  html, body, #root { min-width: 20rem; min-height: 100%; margin: 0; }
+  body {
+    background-color: var(--color-background-full);
+    color: var(--color-text-primary);
+    font-size: 1rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* One visible focus treatment for anything that is not a BoardUI control
+   * (those draw their own ring). 2px Verified Cyan, offset from the edge. */
+  :where(a, button, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-border-focus-ring);
+    outline-offset: 2px;
+  }
+  :where(button, [role="button"]):not(:disabled) { cursor: pointer; }
+  a { color: var(--color-accent-600); }
+  ::selection { background: color-mix(in oklch, var(--color-accent-600) 30%, transparent); }
+
+  input::-webkit-outer-spin-button,
+  input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type="number"] { -moz-appearance: textfield; }
+  input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+
+  /* iOS zooms into fields under 16px; bump only the field text on phones.
+   * The sticky 56px top bar would cover focused elements without the padding. */
+  @media (max-width: 639px) {
+    input, select, textarea { font-size: 16px; }
+    html { scroll-padding-top: 4rem; }
+  }
+
+  /* React Aria's usePress normally injects this rule as an inline <style>
+   * element, which the console Content-Security-Policy blocks. index.html
+   * carries an element with id="react-aria-pressable-style" so React Aria
+   * skips the injection, and the rule ships here from 'self' instead. */
+  @layer {
+    [data-react-aria-pressable] { touch-action: pan-x pan-y pinch-zoom; }
+  }
+}
+
+/* Machine values only: IDs, digests, versions, aligned timestamps. */
+@utility machine {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small uppercase field label used in fact grids. */
+@utility eyebrow {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-tertiary);
+}
+
+/* ---------------------------------------------------------------------------
+ * Buttons. BoardUI's gradient fills are replaced by flat fills: the console
+ * avoids gradients. Hover lightens or darkens the fill slightly.
+ * --------------------------------------------------------------------------- */
+@utility button-press-motion {
+  transition:
+    background-color var(--button-transition-ms) ease,
+    border-color var(--button-transition-ms) ease,
+    color var(--button-transition-ms) ease;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+
+@utility bg-button-primary {
+  background-color: var(--color-accent-600);
+  &:hover:not(:disabled):not([aria-disabled="true"]) {
+    background-color: color-mix(in oklch, var(--color-accent-600) 88%, var(--color-text-primary));
+  }
+  &:disabled, &[aria-disabled="true"] {
+    background-color: var(--color-background-primary-active);
+  }
+}
+
+@utility bg-button-danger {
+  background-color: var(--color-status-restriction);
+  &:hover:not(:disabled):not([aria-disabled="true"]) {
+    background-color: color-mix(in oklch, var(--color-status-restriction) 88%, var(--color-text-primary));
+  }
+  &:disabled, &[aria-disabled="true"] {
+    background-color: var(--color-background-primary-active);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Table (BoardUI table styles on native <table> markup, see DataTable).
+ * Cells never split a word: short values stay on one line and wide tables
+ * scroll inside their own region.
+ * --------------------------------------------------------------------------- */
+@layer components {
+  .bui-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: start;
+  }
+  .bui-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 0.5rem 0.75rem;
+    background-color: var(--color-background-secondary-default);
+    border-bottom: 1px solid var(--color-separator-border);
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 500;
+    text-align: start;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .bui-table td {
+    max-width: 22rem;
+    padding: 0.5rem 0.75rem;
+    color: var(--color-text-primary);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    vertical-align: middle;
+    overflow-wrap: break-word;
+  }
+  .bui-table th[scope="row"] { position: static; z-index: auto; background: transparent; border-bottom: 0; color: var(--color-text-primary); font-size: 0.875rem; line-height: 1.25rem; vertical-align: middle; }
+  .bui-table td :where(time, .machine) { white-space: nowrap; }
+  .bui-table td.wrap { min-width: 14rem; }
+  .bui-table td.wrap .machine { white-space: normal; }
+  .bui-table tbody tr { border-bottom: 1px solid var(--color-separator-border); }
+  .bui-table tbody tr:last-child { border-bottom: 0; }
+  .bui-table tbody tr:hover { background-color: var(--color-background-primary-hover); }
+}
+
+/* ---------------------------------------------------------------------------
+ * Skeleton (BoardUI). A soft sheen sweeps the blocks; under reduced motion
+ * the blocks breathe instead.
+ * --------------------------------------------------------------------------- */
+.bui-skeleton {
+  --bui-skeleton-sheen: light-dark(oklch(100% 0 0 / 70%), oklch(100% 0 0 / 7%));
+  overflow: hidden;
+  isolation: isolate;
+  container-type: inline-size;
+}
+.bui-skeleton::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 600px;
+  background: linear-gradient(90deg, transparent 0%, var(--bui-skeleton-sheen) 50%, transparent 100%);
+  translate: -600px 0;
+  animation: bui-skeleton-sheen 1.9s linear infinite;
+}
+.bui-skeleton:dir(rtl)::after { animation-name: bui-skeleton-sheen-rtl; }
+@keyframes bui-skeleton-sheen { from { translate: -600px 0; } to { translate: max(100cqw, 640px) 0; } }
+@keyframes bui-skeleton-sheen-rtl { from { translate: 600px 0; } to { translate: calc(-1 * max(100cqw, 640px)) 0; } }
+@keyframes bui-skeleton-pulse { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) {
+  .bui-skeleton::after { display: none; }
+  .bui-skeleton { animation: bui-skeleton-pulse 2s ease-in-out infinite; }
+}
+
+/* Toast enter and exit (replaces BoardUI's motion/react animation, whose
+ * popLayout mode injects inline <style> elements that the CSP blocks). */
+@keyframes toast-in { from { opacity: 0; translate: 0 12px; } }
+@keyframes toast-out { to { opacity: 0; translate: 0 8px; } }
+.toast-enter { animation: toast-in 200ms ease-out; }
+.toast-exit { animation: toast-out 160ms ease-in forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter, .toast-exit { animation-duration: 1ms; }
+}
+
+@media (forced-colors: active) {
+  [aria-current="page"], [aria-current="true"] { outline: 2px solid Highlight; }
+}

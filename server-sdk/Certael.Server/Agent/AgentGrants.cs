@@ -61,6 +61,34 @@ public sealed class LocalAgentGrantSigningProvider(Key signingKey, string keyId)
     public byte[] ExportPublicKey() => signingKey.PublicKey.Export(KeyBlobFormat.RawPublicKey);
 }
 
+/// <summary>Local staging provider for v2 policy, launch, build and revocation signatures.</summary>
+public sealed class HybridAgentGrantSigningProvider : IAgentGrantSigningProvider
+{
+    private readonly Key _ed;
+    private readonly MLDsa _pq;
+    private readonly string _id;
+
+    public HybridAgentGrantSigningProvider(Key signingKey, MLDsa postQuantum, string keyId)
+    {
+        if (postQuantum.Algorithm.Name != MLDsaAlgorithm.MLDsa65.Name
+            || string.IsNullOrEmpty(keyId) || keyId.Length > 128
+            || !keyId.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '.' or '_'))
+            throw new CryptographicException("Hybrid Agent grants require an ML-DSA-65 key and valid key ID.");
+        _ed = signingKey;
+        _pq = postQuantum;
+        _id = keyId;
+        // Require usable private keys at configuration time.
+        _ = Sign("key-check"u8.ToArray(), DateTimeOffset.UtcNow);
+    }
+
+    public AgentGrantSignature Sign(ReadOnlyMemory<byte> domainSeparatedClaims, DateTimeOffset now)
+    {
+        byte[] message = [.. "certael.agent.hybrid.v2\0"u8, (byte)_id.Length,
+            .. Encoding.ASCII.GetBytes(_id), .. domainSeparatedClaims.Span];
+        return new(_id, [2, .. SignatureAlgorithm.Ed25519.Sign(_ed, message), .. _pq.SignData(message)]);
+    }
+}
+
 public sealed class AgentGrantSigner
 {
     private static readonly byte[] PolicyDomain = "certael.agent.policy.v1\0"u8.ToArray();
@@ -120,7 +148,7 @@ public sealed class AgentGrantSigner
         AgentGrantSignature result = _provider.Sign(message, now);
         CryptographicOperations.ZeroMemory(message);
         if (string.IsNullOrWhiteSpace(result.KeyId) || result.KeyId.Length > 128
-            || result.Signature.Length != 64)
+            || !(result.Signature.Length == 64 || result.Signature is [2, ..] && result.Signature.Length == 3374))
             throw new CryptographicException("Agent signing provider returned invalid metadata.");
         return result with { Signature = result.Signature.ToArray() };
     }

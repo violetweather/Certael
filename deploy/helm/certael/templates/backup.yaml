@@ -1,0 +1,130 @@
+{{- if .Values.backup.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "certael.fullname" . }}-backup-scripts
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+data:
+  certael-backup.sh: |
+    {{- .Files.Get "files/backup/certael-backup.sh" | nindent 4 }}
+---
+{{- if not .Values.backup.s3.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "certael.fullname" . }}-backups
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.backup.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.persistence.size }}
+---
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "certael.fullname" . }}-backup
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 21600
+      template:
+        metadata:
+          labels:
+            {{- include "certael.selector" (dict "root" . "component" "backup") | nindent 12 }}
+            app.kubernetes.io/part-of: certael
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "certael.serviceAccountName" . }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          {{- if .Values.backup.s3.enabled }}
+          initContainers:
+            - name: dump
+              image: {{ .Values.backup.image }}
+              command: ["/bin/sh", "/scripts/certael-backup.sh"]
+              env:
+                - { name: CERTAEL_BACKUP_DIR, value: /work }
+                - { name: CERTAEL_BACKUP_RETENTION_DAYS, value: "0" }
+                - name: CERTAEL_POSTGRES_URL
+                  valueFrom: { secretKeyRef: { name: {{ .Values.backup.secret }}, key: postgres-url } }
+                - name: CERTAEL_CONTROL_POSTGRES_URL
+                  valueFrom: { secretKeyRef: { name: {{ .Values.backup.secret }}, key: control-postgres-url, optional: true } }
+              securityContext:
+                {{- toYaml .Values.containerSecurityContext | nindent 16 }}
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: work, mountPath: /work }
+                - { name: tmp, mountPath: /tmp }
+          containers:
+            - name: upload
+              image: {{ .Values.backup.s3.image }}
+              command: ["/bin/sh", "-c"]
+              args:
+                - >-
+                  set -eu;
+                  aws s3 cp --recursive --only-show-errors --sse aws:kms
+                  {{ if .Values.backup.s3.endpoint }}--endpoint-url {{ .Values.backup.s3.endpoint }}{{ end }}
+                  /work/ "s3://{{ required "backup.s3.bucket is required" .Values.backup.s3.bucket }}/{{ .Values.backup.s3.prefix }}"
+              env:
+                - { name: HOME, value: /tmp }
+                {{- with .Values.backup.s3.region }}
+                - { name: AWS_REGION, value: {{ . | quote }} }
+                {{- end }}
+              {{- with .Values.backup.s3.credentialsSecret }}
+              envFrom:
+                - secretRef: { name: {{ . }} }
+              {{- end }}
+              securityContext:
+                {{- toYaml .Values.containerSecurityContext | nindent 16 }}
+              volumeMounts:
+                - { name: work, mountPath: /work, readOnly: true }
+                - { name: tmp, mountPath: /tmp }
+          {{- else }}
+          containers:
+            - name: dump
+              image: {{ .Values.backup.image }}
+              command: ["/bin/sh", "/scripts/certael-backup.sh"]
+              env:
+                - { name: CERTAEL_BACKUP_DIR, value: /backups }
+                - { name: CERTAEL_BACKUP_RETENTION_DAYS, value: {{ .Values.backup.retentionDays | quote }} }
+                - name: CERTAEL_POSTGRES_URL
+                  valueFrom: { secretKeyRef: { name: {{ .Values.backup.secret }}, key: postgres-url } }
+                - name: CERTAEL_CONTROL_POSTGRES_URL
+                  valueFrom: { secretKeyRef: { name: {{ .Values.backup.secret }}, key: control-postgres-url, optional: true } }
+              securityContext:
+                {{- toYaml .Values.containerSecurityContext | nindent 16 }}
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: backups, mountPath: /backups }
+                - { name: tmp, mountPath: /tmp }
+          {{- end }}
+          volumes:
+            - name: scripts
+              configMap:
+                name: {{ include "certael.fullname" . }}-backup-scripts
+            - name: tmp
+              emptyDir: {}
+            {{- if .Values.backup.s3.enabled }}
+            - name: work
+              emptyDir: {}
+            {{- else }}
+            - name: backups
+              persistentVolumeClaim:
+                claimName: {{ include "certael.fullname" . }}-backups
+            {{- end }}
+{{- end }}

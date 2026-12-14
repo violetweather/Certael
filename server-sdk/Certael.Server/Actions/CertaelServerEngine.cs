@@ -54,8 +54,8 @@ public sealed class CertaelServerEngine(
         if (!profileVerifier.Verify(signedProfile))
             return ActionResult<TResponse>.Indeterminate(Guid.Empty);
         ProtectionProfile profile = signedProfile.Profile;
-        if (profile.GameId != binding.GameId || profile.EnvironmentId != binding.EnvironmentId)
-            throw new ArgumentException("Protection profile is bound to another game or environment.", nameof(signedProfile));
+        if (profile.TenantId != binding.TenantId || profile.GameId != binding.GameId || profile.EnvironmentId != binding.EnvironmentId)
+            throw new ArgumentException("Protection profile is bound to another tenant, game or environment.", nameof(signedProfile));
         if (!profile.ActionPolicies.TryGetValue(binding.ActionType, out ProtectionActionPolicy? policy))
             return ActionResult<TResponse>.Reject(Guid.Empty, "ACTION_NOT_REGISTERED");
         if (!string.IsNullOrEmpty(binding.RequestSchema)

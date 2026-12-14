@@ -128,11 +128,16 @@ public sealed class BehavioralAnalyzer
         if (intervals.Any(value => value <= 0))
             findings.Add(new("NON_MONOTONIC_INPUT", 15, 0.8,
                 Features: Features(("interval_count", intervals.Length))));
-        double mean = intervals.Average();
-        double variance = intervals.Average(value => Math.Pow(value - mean, 2));
-        if (mean > 0 && Math.Sqrt(variance) < 0.25 && samples.Count(value => value.PerformedAction) >= 4)
+        // Measure actual action spacing, independent of the server sampling tick.
+        DateTimeOffset[] actions = samples.Where(value => value.PerformedAction)
+            .Select(value => value.ServerTime).ToArray();
+        double[] actionIntervals = actions.Zip(actions.Skip(1), (a, b) => (b - a).TotalMilliseconds).ToArray();
+        double mean = actionIntervals.Length == 0 ? 0 : actionIntervals.Average();
+        double variance = actionIntervals.Length == 0 ? 0 : actionIntervals.Average(v => Math.Pow(v - mean, 2));
+        if (actionIntervals.Length >= 7 && intervals.All(value => value > 0)
+            && mean > 0 && Math.Sqrt(variance) < 0.25)
             findings.Add(new("IMPROBABLY_REGULAR_INPUT", 20, 0.65,
-                Features: Features(("interval_stddev_millis", Math.Sqrt(variance)),
+                RuleVersion: "1.1.0", Features: Features(("interval_stddev_millis", Math.Sqrt(variance)),
                     ("mean_interval_millis", mean))));
 
         int snaps = 0;
@@ -169,13 +174,13 @@ public sealed class BehavioralAnalyzer
 
         double[] reactionTimes = samples.Where(sample => sample.PerformedAction
                 && sample.TargetBecameActionableAt is not null
-                && sample.NetworkRoundTripMilliseconds.GetValueOrDefault() < 200)
+                && sample.NetworkRoundTripMilliseconds is >= 0 and < 200)
             .Select(sample => (sample.ServerTime - sample.TargetBecameActionableAt!.Value).TotalMilliseconds)
             .Where(value => value >= 0).ToArray();
         int impossibleReactions = reactionTimes.Count(value => value < 50);
         if (impossibleReactions >= 3)
             findings.Add(new("REPEATED_IMPOSSIBLE_REACTION_WINDOW", 25, 0.75,
-                Features: Features(("reaction_count", impossibleReactions),
+                RuleVersion: "1.1.0", Features: Features(("reaction_count", impossibleReactions),
                     ("minimum_reaction_millis", reactionTimes.Min()))));
 
         var steps = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -187,12 +192,14 @@ public sealed class BehavioralAnalyzer
                 continue;
             string step = FormattableString.Invariant(
                 $"{current.PositionX - prior.PositionX:0.000}|{current.PositionY - prior.PositionY:0.000}|{current.PositionZ - prior.PositionZ:0.000}");
+            if (current.PositionX == prior.PositionX && current.PositionY == prior.PositionY
+                && current.PositionZ == prior.PositionZ) continue;
             steps[step] = steps.GetValueOrDefault(step) + 1;
         }
         int repeatedSteps = steps.Count == 0 ? 0 : steps.Values.Max();
         if (repeatedSteps >= 8)
             findings.Add(new("REPEATED_IDENTICAL_PATH_STEPS", 15, 0.55,
-                Features: Features(("repeated_step_count", repeatedSteps))));
+                RuleVersion: "1.1.0", Features: Features(("repeated_step_count", repeatedSteps))));
         return findings;
     }
 

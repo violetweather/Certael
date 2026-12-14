@@ -45,7 +45,15 @@ services:
     volumes: ["nats-data:/data"]
 
   clickhouse:
-    image: clickhouse/clickhouse-server:25-alpine
+    image: clickhouse/clickhouse-server:25.8-alpine
+    environment:
+      CLICKHOUSE_USER: certael
+      CLICKHOUSE_PASSWORD: ${CERTAEL_CLICKHOUSE_PASSWORD:?Set CERTAEL_CLICKHOUSE_PASSWORD}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
     volumes: ["clickhouse-data:/var/lib/clickhouse"]
 
@@ -81,12 +89,14 @@ services:
       Nats__Url: nats://nats:4222
       ClickHouse__Url: http://clickhouse:8123
       ClickHouse__Database: default
+      ClickHouse__Username: certael
+      ClickHouse__Password: ${CERTAEL_CLICKHOUSE_PASSWORD:?Set CERTAEL_CLICKHOUSE_PASSWORD}
       AnalyticsWorker__ConsumerName: certael-clickhouse-v1
       AnalyticsWorker__AuthorizedTenants__0: ${CERTAEL_TENANT_ID:?Set CERTAEL_TENANT_ID}
     depends_on:
       postgres: { condition: service_healthy }
       nats: { condition: service_started }
-      clickhouse: { condition: service_started }
+      clickhouse: { condition: service_healthy }
       redis: { condition: service_started }
 
   console:
@@ -116,6 +126,8 @@ services:
       Coordinator__SigningKeyId: ${CERTAEL_COORDINATOR_SIGNING_KEY_ID:?Set CERTAEL_COORDINATOR_SIGNING_KEY_ID}
       Coordinator__SigningPrivateKeyPkcs8Base64: ${CERTAEL_COORDINATOR_SIGNING_KEY_PKCS8:?Set CERTAEL_COORDINATOR_SIGNING_KEY_PKCS8}
       Coordinator__ClientCaCertificatePath: /run/certael/tls/${CERTAEL_COORDINATOR_CLIENT_CA_FILE:?Set CERTAEL_COORDINATOR_CLIENT_CA_FILE}
+      Coordinator__TenantBindings__0__TenantId: ${CERTAEL_TENANT_ID:?Set CERTAEL_TENANT_ID}
+      Coordinator__TenantBindings__0__CertificateSha256: ${CERTAEL_COORDINATOR_CLIENT_SHA256:?Set CERTAEL_COORDINATOR_CLIENT_SHA256}
       Coordinator__FailoverCertificateThumbprints__0: ${CERTAEL_COORDINATOR_FAILOVER_CERTIFICATE_THUMBPRINT-}
     volumes:
       - ${CERTAEL_COORDINATOR_TLS_DIR:?Set CERTAEL_COORDINATOR_TLS_DIR}:/run/certael/tls:ro

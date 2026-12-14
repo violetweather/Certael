@@ -1,72 +1,117 @@
-# Impeccable Audit — Certael Operator Console
+# Console audit
 
-Final audit date: 2026-07-18
-Target: `Core/console`
-Approved direction: forensic case dossier, dark-only, WCAG 2.2 AA
+Audit date: 2026-11-14
+Target: `Core/console` after the BoardUI redesign
+Standard: WCAG 2.2 AA, the console Content-Security-Policy, and the rules in `DESIGN.md`
 
-## Audit Health Score
+This replaces the 2026-07-18 audit. Everything below was run or looked at on
+2026-11-14 against the production build served by `qa/fixture-server.mjs`
+with the BFF's intended security headers. Nothing here was verified against a
+real BFF, identity provider or Core.
 
-| # | Dimension | Score | Key finding |
-|---|---|---:|---|
-| 1 | Accessibility | 4 | Semantic landmarks, labeled controls, visible focus, keyboard drill-in restoration, live async status, and non-color state labels are present. |
-| 2 | Performance | 3 | The production bundle is reasonable at 121.2 kB gzip, but the application is still delivered as one route-level bundle. |
-| 3 | Responsive design | 4 | Desktop master-detail, tablet reflow, narrow drill-in, text wrapping, isolated table scrolling, and 44 px controls are implemented. |
-| 4 | Theming | 4 | The locked dark palette is fully tokenized; verified foreground pairs range from 5.53:1 to 16.43:1. |
-| 5 | Anti-patterns | 4 | No gradients, glass, card grid, neon SOC styling, fake metrics, decorative risk graphics, inert controls, or unresolved hard-ban detector findings. |
-| **Total** |  | **19/20** | **Excellent — minor optimization opportunity only** |
+## Summary
 
-## Anti-pattern verdict
+| Area | Result | Evidence |
+|---|---|---|
+| Accessibility | No serious or critical axe violations | `e2e/smoke.spec.ts`, 11 destinations x 2 themes |
+| Keyboard | Search, queue arrows, shortcuts dialog, Escape, drill-in focus return pass | Playwright |
+| Restrictive actions | Target, reason, consequence and second confirmation enforced | Playwright |
+| Responsive | Inspected at 1440, 1280, 1024 and 390 px in both themes | screenshots, see below |
+| CSP | No violations or console errors in any test or capture | `securitypolicyviolation` listener in tests |
+| Performance | Initial JS 64.7 kB gzip, down from 132.1 kB | `qa/measure-bundle.mjs` |
+| Tests | 39 unit tests, 7 end-to-end tests, all passing | `pnpm run test`, `pnpm run test:e2e` |
 
-Pass. The interface does not read as a generic generated dashboard. It uses a deliberate evidence-dossier composition, restrained forensic palette, semantic tables and timelines, exact consequence language, and meaningful monospace only for machine values. Both Impeccable detector scopes return zero findings.
+## Verified
 
-## Executive summary
+### Accessibility
 
-- Audit health: **19/20 (Excellent)**
-- Unresolved issues: **0 P0, 0 P1, 1 P2, 0 P3**
-- WCAG AA blockers: **none verified**
-- Hard-ban patterns: **none detected**
-- Production build: **passes**
+- axe-core (tags wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa) on Overview,
+  Investigations with an open case, Player reports, Economy and
+  relationships, Rule packs and profiles, Agent policies and builds,
+  Sessions, Audit log, Privacy requests, Versions/tenancy/notifications and
+  Case settings, in dark and light: zero serious or critical findings. The
+  first run found label-in-name mismatches (WCAG 2.5.3) on the operator menu
+  trigger and the overview metric buttons; both were fixed and re-run.
+- Colour contrast is part of that scan in both themes; no failures.
+- State is never colour alone: case states, lifecycle stages, delivery
+  states, binding status and failure counts use an icon and words; graph
+  edge kinds differ by dash pattern and are named in a legend.
+- Landmarks: primary navigation, investigation queue (`aside`), case
+  workspace or view (`main`), case activity (`aside`). Skip links to the
+  queue and to main content.
+- Loading regions are `role="status"` with `aria-busy`; completed mutations
+  announce through the toast region (`aria-live="polite"`, errors as
+  `role="alert"`); form errors use `role="alert"` or React Aria's error slot.
 
-## Detailed finding
+### Keyboard and focus
 
-### [P2] Route-level code splitting is not yet used
+- `/` focuses case search; it is ignored while typing in a field.
+- Arrow keys, Home and End move between queue rows; Enter opens a case.
+- `?` opens the shortcut list (ignored while typing, which fixes the old
+  behaviour of opening it while typing a note); Escape closes dialogs.
+- At 390 px, opening a case moves focus to the case workspace and the
+  "Case queue" breadcrumb returns focus to the originating row.
+- Closing the bounded-action confirmation returns focus to "Review action".
+- Every control shows a 2 px cyan focus ring.
 
-- Location: `src/App.tsx` and the Vite production entry
-- Category: Performance
-- Impact: Initial download includes all case tabs and dialogs even when an operator only needs the queue. At 117.1 kB gzip this is not release-blocking, but future economy and relationship workflows will grow it.
-- Standard: Performance optimization; no WCAG failure.
-- Recommendation: Split future major workflows at route or tab boundaries before their feature bundles land.
-- Suggested command: `$impeccable optimize`
+### Restrictive actions
 
-## Positive findings
+- "Review action" stays disabled until target and reason are filled; the
+  confirmation is an `alertdialog` that repeats the exact consequence
+  ("Ends the current protected session; does not ban the player."), the
+  target and the reason, with "Keep reviewing" focused.
+- Other restrictive changes (revoke session or build, retire, roll back,
+  disable game or environment, stop a binding, delete player data) use a
+  reason dialog that shows the exact target and a danger confirm button.
+  Player deletion also requires typing the subject twice.
+- Permission checks are unchanged: each action renders only with its scope,
+  otherwise a message names the missing scope.
 
-- Cursor pagination exposes explicit previous/next controls and keeps each queue page bounded to 25 cases.
-- Search now includes searchable metadata; category, rule, signal, risk, confidence, and chronology filters use labeled native controls.
-- Clicking an evidence rule returns to page one, applies that rule filter, and selects deterministic rule sorting.
-- Case metadata editing and case-taxonomy settings preserve labels, required fields, permissions, conflict versions, and audit reasons.
-- Case selection remains a native button inside a semantic list and announces current selection.
-- Narrow drill-in moves focus into the case and restores it to the originating row on return.
-- Loading, errors, empty results, mutation success, and permission failures have programmatic status.
-- Restrictive actions require a target, explicit reason, delegated authorization, consequence review, and a second confirmation.
-- State and integrity are communicated with text and iconography, never color alone.
-- Tables retain semantic headers and isolate horizontal overflow to the table region.
-- Palette contrast checks: evidence text 16.43:1, quiet text 8.89:1, muted labels 5.53:1, cyan focus/action 9.43:1.
+### Responsive and themes
 
-## Verification evidence
+Inspected in a browser (Playwright Chromium), screenshots looked at one by
+one:
 
-- Desktop browser inspection of queue, pagination, dossier, metadata editor, and settings at the default viewport.
-- Tablet browser inspection at 1024×768; header overflow found and repaired.
-- Narrow browser inspection at 390×844 for queue, dossier drill-in, and the complete settings path; an unreachable mobile Settings destination was found and repaired.
-- Keyboard search shortcut verified to focus the labeled search field.
-- Large-result state inspected with 36 cases across a 25-case first page and 11-case second page.
-- Rule-click behavior verified to reset pagination, apply `circular-transfer`, and switch sorting to Rule.
-- Authentication loading and BFF failure states inspected.
-- `detect.mjs --json src/App.tsx src/styles/app.css src/styles/tokens.css`: zero findings.
-- `tsc -b && vite build`: passes.
+- 1440 x 900, dark and light: all 11 destinations, the case dossier,
+  timeline and metadata tabs, relationship graph, tenancy and notifications
+  tabs, bounded-action and resolve dialogs, revoke dialog, filter drawer,
+  operator menu, shortcuts dialog.
+- 1280 x 800, dark: case and economy (website screens).
+- 1024 x 768, dark and light: all 11 destinations.
+- 390 x 844, dark and light: all 11 destinations, case drill-in.
 
-## Recommended action
+Problems found and fixed during inspection: filter bars overflowed at
+390 px (now a grid), focused content scrolled under the phone top bar (now
+`scroll-padding-top`), the dossier fact grid was cramped at 1280 px (now a
+container query), table utility classes were overridden by unlayered table
+CSS (moved into `@layer components`), timeline timestamps wrapped (now the
+compact aligned form), the signal bar list rendered bar before label.
 
-1. **[P2] `$impeccable optimize`**: add route-level splitting when the next substantial console workflow is introduced.
-2. **`$impeccable polish`**: rerun after that extension to preserve the approved visual direction.
+### Content-Security-Policy
 
-Re-run `$impeccable audit` after future console extensions to keep the score from regressing.
+Tests and captures listen for `securitypolicyviolation` and console errors
+while serving the build with `default-src 'self'; object-src 'none';
+frame-ancestors 'none'; base-uri 'self'`. None occurred. The build contains
+no inline scripts, no inline `<style>` elements and no `data:` URLs.
+
+## Known gaps
+
+- iOS and iPadOS WebKit only: when a modal opens, React Aria's
+  `usePreventScroll` prepends an inline `<style>` with
+  `overscroll-behavior: contain`. The CSP blocks it, which logs a violation;
+  React Aria still locks page scroll through the CSSOM, and modal bodies set
+  `overscroll-behavior: contain` themselves. Not reproduced here (no iOS device).
+- The BFF registers its security-header middleware after `UseStaticFiles`,
+  so `index.html` and `/assets/*` are served without the CSP and the other
+  headers. See the report for the fix; the console was tested as if the
+  headers were applied.
+- A stored theme that differs from the operating system can show the other
+  scheme for one frame on a cold load (no inline script is allowed).
+- Screen-reader output was checked through the accessibility tree and axe,
+  not with NVDA, JAWS or VoiceOver.
+- Not tested against a live BFF or Core; all data came from the fixture
+  server.
+
+## Upgrade checks
+
+For the 0.5.0-alpha.1 upgrade, repeat [the console checks](../docs/console-setup.md) with the matching BFF, including sign-in, retained case history and keyboard playback. The audit above covers the original build.

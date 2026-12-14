@@ -17,6 +17,7 @@ public sealed class CoordinatorStore(NpgsqlDataSource dataSource)
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
+        await ScopeAsync(connection, transaction, tenant, cancellationToken);
         DateTimeOffset now = await DatabaseNow(connection, transaction, cancellationToken);
         const string select = """
             SELECT owner_region, owner_server, fencing_epoch, expires_at, released_at
@@ -77,6 +78,8 @@ public sealed class CoordinatorStore(NpgsqlDataSource dataSource)
     {
         ValidateLease(lease);
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await ScopeAsync(connection, transaction, lease.TenantId, cancellationToken);
         const string sql = """
             UPDATE certael_match_leases SET expires_at=now()+interval '30 seconds'
             WHERE tenant_id=$1 AND game_id=$2 AND environment_id=$3 AND match_id=$4
@@ -84,10 +87,16 @@ public sealed class CoordinatorStore(NpgsqlDataSource dataSource)
               AND released_at IS NULL AND expires_at>now()
             RETURNING expires_at
             """;
-        await using var command = new NpgsqlCommand(sql, connection);
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
         AddLease(command, lease);
         object? result = await command.ExecuteScalarAsync(cancellationToken);
-        return result is DateTimeOffset expires ? lease with { ExpiresAt = expires } : null;
+        await transaction.CommitAsync(cancellationToken);
+        return result switch
+        {
+            DateTimeOffset expires => lease with { ExpiresAt = expires },
+            DateTime utc => lease with { ExpiresAt = new DateTimeOffset(utc) },
+            _ => null
+        };
     }
 
     public async ValueTask<bool> ReleaseAsync(RegionalLeaseV1 lease, string actor,
@@ -96,6 +105,7 @@ public sealed class CoordinatorStore(NpgsqlDataSource dataSource)
         ValidateLease(lease); ValidateIdentifiers(actor);
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await ScopeAsync(connection, transaction, lease.TenantId, cancellationToken);
         const string sql = """
             UPDATE certael_match_leases SET released_at=now()
             WHERE tenant_id=$1 AND game_id=$2 AND environment_id=$3 AND match_id=$4
@@ -117,13 +127,15 @@ public sealed class CoordinatorStore(NpgsqlDataSource dataSource)
     {
         ValidateLease(lease);
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await ScopeAsync(connection, transaction, lease.TenantId, cancellationToken);
         const string sql = """
             SELECT 1 FROM certael_match_leases
             WHERE tenant_id=$1 AND game_id=$2 AND environment_id=$3 AND match_id=$4
               AND owner_region=$5 AND owner_server=$6 AND fencing_epoch=$7
               AND released_at IS NULL AND expires_at>now()
             """;
-        await using var command = new NpgsqlCommand(sql, connection); AddLease(command, lease);
+        await using var command = new NpgsqlCommand(sql, connection, transaction); AddLease(command, lease);
         return await command.ExecuteScalarAsync(cancellationToken) is not null;
     }
 
@@ -140,6 +152,7 @@ public sealed class CoordinatorStore(NpgsqlDataSource dataSource)
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
+        await ScopeAsync(connection, transaction, lease.TenantId, cancellationToken);
         const string owner = """
             SELECT 1 FROM certael_match_leases
             WHERE tenant_id=$1 AND game_id=$2 AND environment_id=$3 AND match_id=$4
@@ -188,16 +201,18 @@ public sealed class CoordinatorStore(NpgsqlDataSource dataSource)
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
+        await ScopeAsync(connection, transaction, grant.TenantId, cancellationToken);
         DateTimeOffset now = await DatabaseNow(connection, transaction, cancellationToken);
         const string selectGrant = """
             SELECT tenant_id,game_id,environment_id,match_id,player_subject,source_region,
                    destination_region,fencing_epoch,nonce_digest,canonical_digest,
                    issued_at,expires_at,redeemed_at
-            FROM certael_region_transfer_grants WHERE grant_id=$1 FOR UPDATE
+            FROM certael_region_transfer_grants WHERE grant_id=$1 AND tenant_id=$2 FOR UPDATE
             """;
         await using (var command = new NpgsqlCommand(selectGrant, connection, transaction))
         {
             command.Parameters.AddWithValue(grant.GrantId);
+            command.Parameters.AddWithValue(grant.TenantId);
             await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken)
                 || !StoredGrantMatches(reader, grant, signed) || !reader.IsDBNull(12)
@@ -240,13 +255,14 @@ public sealed class CoordinatorStore(NpgsqlDataSource dataSource)
         const string redeem = """
             UPDATE certael_region_transfer_grants SET redeemed_at=$2,redeemed_by=$3,
                 destination_server=$4,destination_fencing_epoch=$5
-            WHERE grant_id=$1 AND redeemed_at IS NULL
+            WHERE grant_id=$1 AND tenant_id=$6 AND redeemed_at IS NULL
             """;
         await using (var command = new NpgsqlCommand(redeem, connection, transaction))
         {
             command.Parameters.AddWithValue(grant.GrantId); command.Parameters.AddWithValue(now);
             command.Parameters.AddWithValue(actor); command.Parameters.AddWithValue(destinationServer);
             command.Parameters.AddWithValue(nextEpoch);
+            command.Parameters.AddWithValue(grant.TenantId);
             if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
             { await transaction.RollbackAsync(cancellationToken); return null; }
         }
@@ -297,6 +313,15 @@ public sealed class CoordinatorStore(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue(lease.OwnerRegion); command.Parameters.AddWithValue(lease.OwnerServer);
         command.Parameters.AddWithValue(lease.FencingEpoch);
     }
+    private static async ValueTask ScopeAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, string tenant, CancellationToken token)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT set_config('certael.tenant_id', $1, true)", connection, transaction);
+        command.Parameters.AddWithValue(tenant);
+        await command.ExecuteNonQueryAsync(token);
+    }
+
     private static async ValueTask<DateTimeOffset> DatabaseNow(NpgsqlConnection connection,
         NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {

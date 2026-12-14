@@ -22,6 +22,9 @@
     <Project Path="integrations/Certael.Integrations.Eos/Certael.Integrations.Eos.csproj" />
     <Project Path="integrations/Certael.Integrations.PlayFab/Certael.Integrations.PlayFab.csproj" />
     <Project Path="integrations/Certael.Integrations.Agones/Certael.Integrations.Agones.csproj" />
+    <Project Path="integrations/Certael.Integrations.Xbox/Certael.Integrations.Xbox.csproj" />
+    <Project Path="integrations/Certael.Integrations.PlayStation/Certael.Integrations.PlayStation.csproj" />
+    <Project Path="integrations/Certael.Integrations.Nintendo/Certael.Integrations.Nintendo.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Certael.Server.Tests/Certael.Server.Tests.csproj" />

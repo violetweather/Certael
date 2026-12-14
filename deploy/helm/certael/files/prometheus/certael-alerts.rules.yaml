@@ -1,0 +1,110 @@
+# Certael alert rules. Works as a plain Prometheus rules file and as the spec of a
+# PrometheusRule. Metric names assume the OpenTelemetry Collector Prometheus
+# exporter (dots become underscores, counters gain _total, units become suffixes).
+# Tune thresholds against your own baselines; these are starting points.
+groups:
+  - name: certael.availability
+    rules:
+      - alert: CertaelApiDown
+        expr: absent_over_time(http_server_request_duration_seconds_count{job="certael-api"}[10m])
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: Certael API has reported no request metrics for 10 minutes.
+          runbook: docs/incident-response.md
+      - alert: CertaelApiServerErrors
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{job="certael-api",http_response_status_code=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_server_request_duration_seconds_count{job="certael-api"}[5m])), 1) > 0.02
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: More than 2% of Certael API requests return 5xx.
+      - alert: CertaelApiLatencyHigh
+        expr: |
+          histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{job="certael-api",http_route=~"/v1/sessions/.*"}[5m]))) > 0.5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: p99 session-route latency is above 500 ms.
+      - alert: CertaelRateLimited
+        expr: sum by (job) (rate(http_server_request_duration_seconds_count{job="certael-api",http_response_status_code="429"}[5m])) > 1
+        for: 15m
+        labels: { severity: info }
+        annotations:
+          summary: Callers are being rate limited. Check RateLimiting settings or a misbehaving game server.
+
+  - name: certael.sessions
+    rules:
+      - alert: CertaelTicketRedemptionFailures
+        expr: |
+          sum(rate(certael_session_operations_total{certael_operation="redeem",certael_outcome!="accepted"}[10m]))
+            / clamp_min(sum(rate(certael_session_operations_total{certael_operation="redeem"}[10m])), 0.1) > 0.2
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: More than 20% of ticket redemptions fail. Possible replay attempts, clock skew, or key rotation error.
+      - alert: CertaelUnregisteredGameTickets
+        expr: sum(increase(certael_session_operations_total{certael_operation="issue",certael_outcome="unregistered"}[15m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: Ticket issuance was refused for an unregistered game or environment.
+      - alert: CertaelCompatibilityBlocking
+        expr: sum(increase(certael_compatibility_decisions_total{certael_compatibility_state=~"UpdateRequired|Revoked|Withdrawn|Unknown|Indeterminate"}[15m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: The signed compatibility manifest blocked a component version.
+
+  - name: certael.actions
+    rules:
+      - alert: CertaelActionRejectionSpike
+        expr: |
+          sum by (certael_tenant, certael_game) (rate(certael_actions_total{certael_outcome="rejected"}[10m]))
+            > 3 * sum by (certael_tenant, certael_game) (rate(certael_actions_total{certael_outcome="rejected"}[6h] offset 1d))
+          and sum by (certael_tenant, certael_game) (rate(certael_actions_total{certael_outcome="rejected"}[10m])) > 1
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: Rejected authoritative actions are at more than 3x yesterday's baseline.
+      - alert: CertaelActionsIndeterminate
+        expr: sum by (certael_tenant) (rate(certael_actions_total{certael_outcome="indeterminate"}[5m])) > 0.5
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: Authoritative actions return INDETERMINATE. Check PostgreSQL and Redis health; Certael fails closed.
+
+  - name: certael.pipeline
+    rules:
+      - alert: CertaelEventsDeadLettered
+        expr: sum by (certael_tenant_id) (increase(certael_events_dead_lettered_total[15m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: Outbox events reached their maximum attempts and were dead-lettered.
+      - alert: CertaelEventRetriesHigh
+        expr: sum(rate(certael_events_retried_total[10m])) > 1
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: The event worker keeps retrying JetStream publication.
+      - alert: CertaelEventWorkerSilent
+        expr: absent_over_time(process_runtime_dotnet_gc_collections_count_total{job="certael-event-worker"}[15m]) or absent_over_time(dotnet_gc_collections_total{job="certael-event-worker"}[15m])
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: The event worker has exported no runtime metrics for 15 minutes.
+      - alert: CertaelNotificationsFailing
+        expr: sum by (certael_endpoint) (increase(certael_notifications_failed_total[30m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: Case notifications to an endpoint failed permanently. Check the endpoint URL file and destination.
+
+  - name: certael.analytics
+    rules:
+      - alert: CertaelCaseEscalationSpike
+        expr: |
+          sum by (certael_tenant) (increase(certael_analytics_case_escalations_total[1h]))
+            > 5 * clamp_min(sum by (certael_tenant) (increase(certael_analytics_case_escalations_total[1h] offset 1d)), 1)
+        for: 30m
+        labels: { severity: info }
+        annotations:
+          summary: Analytics opened cases at more than 5x yesterday's rate. Check for a new exploit or a miscalibrated profile.

@@ -1,0 +1,88 @@
+{{- if .Values.coordinator.enabled }}
+{{- $component := "coordinator" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "certael.fullname" . }}-coordinator
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  replicas: {{ .Values.coordinator.replicas }}
+  selector:
+    matchLabels:
+      {{- include "certael.selector" (dict "root" . "component" $component) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "certael.selector" (dict "root" . "component" $component) | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "certael.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: coordinator
+          image: {{ include "certael.image" (dict "root" . "image" .Values.coordinator.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          env:
+            {{- include "certael.commonEnv" . | nindent 12 }}
+            - name: ASPNETCORE_URLS
+              value: https://+:8443
+            - name: ASPNETCORE_Kestrel__Certificates__Default__Path
+              value: /run/certael/tls/tls.crt
+            - name: ASPNETCORE_Kestrel__Certificates__Default__KeyPath
+              value: /run/certael/tls/tls.key
+            - name: ConnectionStrings__ControlPostgres
+              valueFrom: { secretKeyRef: { name: {{ .Values.coordinator.secret }}, key: control-postgres } }
+            - name: Coordinator__SigningKeyId
+              value: {{ required "coordinator.signingKeyId is required" .Values.coordinator.signingKeyId | quote }}
+            - name: Coordinator__SigningPrivateKeyPkcs8Base64
+              valueFrom: { secretKeyRef: { name: {{ .Values.coordinator.secret }}, key: signing-key-pkcs8 } }
+            - name: Coordinator__ClientCaCertificatePath
+              value: /run/certael/tls/client-ca.crt
+            {{- range $index, $binding := required "coordinator.tenantBindings is required" .Values.coordinator.tenantBindings }}
+            - name: {{ printf "Coordinator__TenantBindings__%d__CertificateSha256" $index }}
+              value: {{ required "certificateSha256 is required" $binding.certificateSha256 | quote }}
+            - name: {{ printf "Coordinator__TenantBindings__%d__TenantId" $index }}
+              value: {{ required "tenantId is required" $binding.tenantId | quote }}
+            {{- end }}
+            {{- range $index, $thumbprint := .Values.coordinator.failoverCertificateThumbprints }}
+            - name: {{ printf "Coordinator__FailoverCertificateThumbprints__%d" $index }}
+              value: {{ $thumbprint | quote }}
+            {{- end }}
+          ports:
+            - { name: https, containerPort: 8443, protocol: TCP }
+          readinessProbe:
+            tcpSocket: { port: https }
+            periodSeconds: 5
+          volumeMounts:
+            - { name: tls, mountPath: /run/certael/tls, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ .Values.coordinator.secret }}
+            items:
+              - { key: tls.crt, path: tls.crt }
+              - { key: tls.key, path: tls.key }
+              - { key: client-ca.crt, path: client-ca.crt }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "certael.fullname" . }}-coordinator
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  type: {{ .Values.coordinator.service.type }}
+  selector:
+    {{- include "certael.selector" (dict "root" . "component" $component) | nindent 4 }}
+  ports:
+    - { name: https, port: {{ .Values.coordinator.service.port }}, targetPort: https, protocol: TCP }
+{{- end }}

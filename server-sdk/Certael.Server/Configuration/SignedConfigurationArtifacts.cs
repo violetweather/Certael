@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Security.Cryptography;
 using Certael.Server.Protections;
 using Certael.Server.Rules;
@@ -178,7 +179,7 @@ public static class SignedConfigurationValidation
                 or SignedConfigurationKind.ProtectionProfile)
             || !System.Version.TryParse(artifact.Version, out _)
             || artifact.CanonicalDocument.Length is < 1 or > 1_048_576
-            || artifact.Digest.Length != 32 || artifact.Signature.Length is < 64 or > 512
+            || artifact.Digest.Length != 32 || artifact.Signature.Length is < 64 or > HybridSignature.MaximumLength
             || !CryptographicOperations.FixedTimeEquals(
                 SHA256.HashData(artifact.CanonicalDocument), artifact.Digest))
             throw new SignedConfigurationException("Signed configuration artifact is invalid.");

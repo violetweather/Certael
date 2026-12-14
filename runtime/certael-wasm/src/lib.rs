@@ -11,6 +11,7 @@ pub const MAX_INPUT: usize = 1024 * 1024;
 pub const MAX_OUTPUT: usize = 64 * 1024;
 pub const DEFAULT_FUEL: u64 = 10_000_000;
 pub const MAX_DEADLINE: Duration = Duration::from_millis(10);
+const MAX_TABLE_ELEMENTS: usize = 16_384;
 const MAX_CACHED_MODULES: usize = 256;
 
 #[derive(Debug, Error)]
@@ -82,6 +83,9 @@ fn evaluate_with_limits(
     }
     let limits = StoreLimitsBuilder::new()
         .memory_size(maximum_memory)
+        .tables(1)
+        .table_elements(MAX_TABLE_ELEMENTS)
+        .memories(1)
         .build();
     let mut store = Store::new(engine, RuntimeState { limits });
     store.limiter(|state| &mut state.limits);
@@ -169,7 +173,19 @@ fn reject_nondeterminism(bytes: &[u8]) -> Result<(), WasmRuleError> {
         .validate_all(bytes)
         .map_err(|_| WasmRuleError::Invalid)?;
     for payload in Parser::new(0).parse_all(bytes) {
-        if let Payload::CodeSectionEntry(body) = payload.map_err(|_| WasmRuleError::Invalid)? {
+        let payload = payload.map_err(|_| WasmRuleError::Invalid)?;
+        if let Payload::TableSection(tables) = &payload {
+            if tables.count() > 1 {
+                return Err(WasmRuleError::Limit);
+            }
+            for table in tables.clone() {
+                let ty = table.map_err(|_| WasmRuleError::Invalid)?.ty;
+                if ty.initial > MAX_TABLE_ELEMENTS as u64 {
+                    return Err(WasmRuleError::Limit);
+                }
+            }
+        }
+        if let Payload::CodeSectionEntry(body) = payload {
             let mut reader = body
                 .get_operators_reader()
                 .map_err(|_| WasmRuleError::Invalid)?;
@@ -287,6 +303,17 @@ mod tests {
             evaluate(&module, b"input", DEFAULT_FUEL, Duration::from_millis(10)).unwrap(),
             Vec::<u8>::new()
         );
+    }
+
+    #[test]
+    fn enforces_table_budget_before_compilation() {
+        let ok = wat::parse_str("(module (table 16384 funcref))").unwrap();
+        assert!(reject_nondeterminism(&ok).is_ok());
+        let over = wat::parse_str("(module (table 16385 funcref))").unwrap();
+        assert!(matches!(
+            reject_nondeterminism(&over),
+            Err(WasmRuleError::Limit)
+        ));
     }
 
     #[test]

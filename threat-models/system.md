@@ -1,5 +1,12 @@
 # System threat model
 
+## Upgrade boundary for 0.5.0-alpha.1
+
+[The direct upgrade](../docs/platform-upgrade.md) preserves game registrations,
+release trust, the installation update root and the previous compatible
+slot. Reconcile pending updates first. Confirm each tenant's ownership and
+retain authoritative game checks while optional signals change.
+
 ## Assets
 
 - Authoritative game state

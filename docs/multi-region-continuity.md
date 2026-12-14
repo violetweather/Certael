@@ -1,5 +1,10 @@
 # Multi-region controlled continuity
 
+During the [0.5.0-alpha.1 upgrade](platform-upgrade.md#3-bring-the-workers-back),
+back up the control database separately. Stop old writers and confirm the
+tenant bindings before applying control migration 003. The game database
+advances from 025 to 028 through the API. Do not mix the two journals.
+
 Certael coordinates exclusive match ownership across regions. It does not copy
 game state and it does not create active-active gameplay writers. The game moves
 authoritative match state; Certael proves which regional server may accept the
@@ -32,7 +37,20 @@ release Compose profile exposes HTTPS on port `8443` and requires:
 - `Coordinator__SigningPrivateKeyPkcs8Base64` containing a P-256 PKCS#8 key
 - `Coordinator__ClientCaCertificatePath`
 - a Kestrel server PFX and password
-- `Coordinator__FailoverCertificateThumbprints` for emergency operators
+- Coordinator__FailoverCertificateThumbprints for emergency operators
+- Coordinator__TenantBindings__0__CertificateSha256 with a 64-character hex SHA-256 fingerprint of the client certificate
+- Coordinator__TenantBindings__0__TenantId with its exact tenant ID
+
+Increment the index for every additional client and emergency operator. Include
+both certificates during rotation. Unknown certificates have no tenant access.
+Helm uses coordinator.tenantBindings entries with certificateSha256 and tenantId.
+The release Compose example takes CERTAEL_COORDINATOR_CLIENT_SHA256 and
+CERTAEL_TENANT_ID for its first client. Configure additional entries in an override.
+
+Upgrade all coordinators together. Stop old writers before control migration 003
+enables forced row-level security. Use a runtime role without superuser or BYPASSRLS
+privileges. The development header is scoped to Coordinator:DevelopmentTenantId
+(default "development").
 
 Client certificates must chain to the configured private CA and include the
 client-authentication EKU. The certificate simple name is the coordinator

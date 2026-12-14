@@ -274,9 +274,9 @@ impl<'a> Decoder<'a> {
             }
             value |= ((byte & 0x7f) as u64) << shift;
             if byte & 0x80 == 0 {
-                let mut canonical = Vec::new();
-                varint(&mut canonical, value);
-                if canonical.as_slice() != &self.input[start..self.offset] {
+                // The only non-canonical encoding of a value is one padded with
+                // a zero final group, so the check needs no re-encoding.
+                if byte == 0 && self.offset - start > 1 {
                     return Err(CertaelError::NonCanonicalEnvelope);
                 }
                 return Ok(value);
@@ -311,6 +311,42 @@ mod tests {
     }
 
     #[test]
+    fn prepared_verification_matches_normal_session_for_consecutive_actions() {
+        let state = session();
+        let public = state.public_key();
+        let binding = || crate::VerifiedSession {
+            session_id: "session-1",
+            binding_digest: &[7; 32],
+            ephemeral_public_key: &public,
+            protocol_minimum: 1,
+            protocol_maximum: 1,
+        };
+        let verifier = binding().prepare().unwrap();
+        let other = crate::VerifiedSession {
+            session_id: "other",
+            ..binding()
+        }
+        .prepare()
+        .unwrap();
+        let mut sequence = ActionSequencer::new(1);
+        for seq in 1..=3 {
+            let mut data = sequence
+                .authorize(&state, 2, "move", "game.Move", 1, seq, vec![1])
+                .unwrap()
+                .encode()
+                .unwrap();
+            let normal = crate::verify_action(&data, &binding()).unwrap();
+            let prepared = verifier.verify(&data).unwrap();
+            assert_eq!(normal.envelope, prepared.envelope);
+            assert_eq!(normal.signed_digest, prepared.signed_digest);
+            assert!(other.verify(&data).is_err());
+            *data.last_mut().unwrap() ^= 1;
+            assert!(verifier.verify(&data).is_err());
+            assert!(crate::verify_action(&data, &binding()).is_err());
+        }
+    }
+
+    #[test]
     fn binary_round_trip_chains_and_sequences() {
         let session = session();
         let mut seq = ActionSequencer::new(7);
@@ -342,6 +378,45 @@ mod tests {
         assert_eq!(second.sequence, 8);
         assert_eq!(first.previous_action_digest, [0; 32]);
         assert_ne!(second.previous_action_digest, [0; 32]);
+    }
+
+    #[test]
+    fn varints_accept_only_the_shortest_encoding() {
+        for value in [
+            0u64,
+            1,
+            127,
+            128,
+            300,
+            16_383,
+            16_384,
+            u32::MAX as u64,
+            u64::MAX,
+        ] {
+            let mut bytes = Vec::new();
+            varint(&mut bytes, value);
+            let mut decoder = Decoder::new(&bytes);
+            assert_eq!(decoder.read_varint(), Ok(value));
+            assert!(decoder.finished());
+
+            // Padding the same value with a zero continuation group must fail.
+            if bytes.len() < 10 {
+                let last = bytes.len() - 1;
+                bytes[last] |= 0x80;
+                bytes.push(0);
+                assert_eq!(
+                    Decoder::new(&bytes).read_varint(),
+                    Err(CertaelError::NonCanonicalEnvelope)
+                );
+            }
+        }
+        // Ten groups that overflow 64 bits, and an unterminated varint.
+        assert!(
+            Decoder::new(&[0xff; 9].iter().copied().chain([2]).collect::<Vec<_>>())
+                .read_varint()
+                .is_err()
+        );
+        assert!(Decoder::new(&[0x80, 0x80]).read_varint().is_err());
     }
 
     #[test]

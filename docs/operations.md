@@ -1,5 +1,7 @@
 # Production operations
 
+During [the move from Core 0.4.0-alpha.4 to 0.5.0-alpha.1](platform-upgrade.md), monitor API readiness, worker status, delivery retries and projection lag independently. Confirm each tenant receives a test event before reopening play.
+
 The Compose file is a development convenience, not a deployment blueprint.
 Production requires a real identity provider, TLS termination with client
 certificates, durable data services, private networking, secret management,
@@ -30,6 +32,15 @@ Build-release operators use `agent-builds:register` and `agent-builds:revoke`;
 these scopes must remain separate from ordinary game-server identities.
 Support operators use `compatibility:read`. Compatibility signing is an
 offline release-security operation and is never an online API scope.
+
+Operator console views use read scopes: `overview:read`, `economy:read`,
+`agent-builds:read`, `configurations:read`, `sessions:read`, `audit:read`,
+`notifications:read`, `player-reports:read`, and `tenancy:read`. Single-session
+revocation from the console uses `sessions:revoke:operator`; player report triage
+uses `player-reports:triage`; tenancy changes use `tenancy:write`; and platform
+tenant administration uses `platform:tenants` from the configured
+`Tenancy:PlatformTenantId`. Game servers relay player reports with
+`player-reports:submit`.
 
 Rule-pack and protection-profile administration additionally uses:
 
@@ -156,8 +167,17 @@ signing configuration outside the Development environment.
   certificate header directly.
 - Keep PostgreSQL, Redis, NATS, and ClickHouse on private networks.
 - Restrict issuance/renewal to game-server workload networks.
-- Apply per-identity and per-tenant limits in addition to the redemption
-  endpoint's IP fixed-window limit.
+- Turn on and size the built-in per-tenant and per-identity token buckets
+  (`RateLimiting:TenantPermitsPerMinute` and
+  `RateLimiting:IdentityPermitsPerMinute`). Both default to `0`, which turns
+  the bucket off. When on, they apply to every authenticated request on top of
+  the per-route limits and the redemption endpoint's per-IP limit. A tenant
+  bucket counts every game server in the tenant together, so size it for all
+  servers at peak, including Agent heartbeats and session renewals. The buckets
+  are in memory in each API replica, not shared: with N replicas the
+  cluster-wide ceiling is about N times the setting, and uneven load balancing
+  (for example long-lived HTTP/2 connections) can reject one replica's traffic
+  while others are idle. Rejections return `429` with `Retry-After`.
 - Do not log tickets, possession signatures, access tokens, connection strings,
   or raw sensitive evidence.
 

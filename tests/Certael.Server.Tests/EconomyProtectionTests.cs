@@ -136,4 +136,22 @@ public sealed class EconomyProtectionTests
     private static EconomyProtectionProfile Profile() => new("economy", "1.0.0", "tenant",
         "game", "prod", 100, 1000, 2,
         TimeSpan.FromDays(7), DateTimeOffset.UtcNow.AddDays(1));
+
+    [Fact]
+    public void HybridEconomyProfilesRequireBothSignatureHalves()
+    {
+        Assert.SkipUnless(Certael.Server.Cryptography.HybridSignature.IsSupported, "This platform has no ML-DSA support.");
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using MLDsa postQuantum = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
+        var keys = new Dictionary<string, ECDsa> { ["k"] = key };
+        var postQuantumKeys = new Dictionary<string, MLDsa> { ["k"] = postQuantum };
+        EconomyProtectionProfile profile = Profile();
+        SignedEconomyProtectionProfile hybrid = new EconomyProtectionProfileSigner(key, "k", postQuantum).Sign(profile);
+        SignedEconomyProtectionProfile classical = new EconomyProtectionProfileSigner(key, "k").Sign(profile);
+        Assert.Equal(profile, EconomyProtectionProfileSigner.Verify(hybrid, keys, DateTimeOffset.UtcNow,
+            postQuantumKeys));
+        Assert.Throws<EconomyEventException>(() => EconomyProtectionProfileSigner.Verify(
+            classical, keys, DateTimeOffset.UtcNow, postQuantumKeys));
+        Assert.Equal(profile, EconomyProtectionProfileSigner.Verify(classical, keys, DateTimeOffset.UtcNow));
+    }
 }

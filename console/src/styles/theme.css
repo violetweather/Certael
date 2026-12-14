@@ -1,0 +1,125 @@
+/* ---------------------------------------------------------------------------
+ * Certael console theme (BoardUI token names, Certael values)
+ *
+ * BoardUI components read semantic tokens such as `text-text-primary` or
+ * `bg-background-primary-default`. This file keeps those names and fills them
+ * with the console's graphite neutrals (hue 275, shared with the public
+ * website), one cyan interaction accent, and four labeled status colors.
+ *
+ * Every semantic token is one `light-dark(light, dark)` value. The active
+ * scheme comes from `color-scheme` on <html> (see globals.css):
+ *   no class   follows prefers-color-scheme
+ *   .dark      forced dark (the default the console was designed in)
+ *   .light     forced light
+ * so there is one token list instead of a light block and a dark block.
+ * --------------------------------------------------------------------------- */
+
+@theme {
+  /* Layout breakpoints: phone < 640px, drill-in < 960px, activity pane from 1280px. */
+  --breakpoint-md: 60rem;
+
+  --font-sans: "Geist Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", Consolas, ui-monospace, monospace;
+
+  /* Radii: micro 4px, control 6px, overlay 8px. BoardUI's larger radii are
+   * pulled in to the console's flatter, tool-like shape. */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.375rem;
+  --radius-2lg: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.5rem;
+  --radius-3xl: 0.5rem;
+
+  /* Flat by default: resting surfaces carry no shadow. Only overlays that
+   * physically cover another layer get one diffuse shadow. */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-dropdown: 0 16px 48px light-dark(oklch(25% 0.02 275 / 16%), oklch(0% 0 0 / 40%));
+
+  --button-transition-ms: 120ms;
+  --input-transition-ms: 120ms;
+
+  /* ----- Interaction accent: Verified Cyan --------------------------------
+   * Used for focus, selection, primary actions and verified links only. */
+  --color-accent-600: light-dark(oklch(48% 0.085 200), #58c7c8);
+  --color-accent-ink: light-dark(oklch(100% 0 0), oklch(16% 0.02 200));
+
+  /* ----- Surfaces ----------------------------------------------------------- */
+  --color-background-full: light-dark(oklch(98.4% 0.002 275), oklch(14.5% 0.008 275));
+  --color-background-chrome: light-dark(oklch(96.6% 0.003 275), oklch(12.8% 0.007 275));
+  --color-background-primary-default: light-dark(oklch(100% 0 0), oklch(17.8% 0.009 275));
+  --color-background-primary-hover: light-dark(oklch(96.2% 0.003 275), oklch(21% 0.011 275));
+  --color-background-primary-active: light-dark(oklch(93.5% 0.004 275), oklch(24.5% 0.012 275));
+  --color-background-primary-disabled: light-dark(oklch(96.2% 0.003 275), oklch(17.8% 0.009 275));
+  --color-background-secondary-default: light-dark(oklch(96.6% 0.003 275), oklch(21% 0.011 275));
+  --color-background-secondary-hover: light-dark(oklch(93.5% 0.004 275), oklch(24.5% 0.012 275));
+  --color-background-tertiary-default: light-dark(oklch(100% 0 0), oklch(14.5% 0.008 275));
+  --color-background-tertiary-hover: light-dark(oklch(93.5% 0.004 275), oklch(24.5% 0.012 275));
+  --color-background-tertiary-error: light-dark(oklch(97% 0.015 22), oklch(19% 0.03 22));
+  --color-background-selected: light-dark(oklch(95.5% 0.025 200), oklch(23% 0.03 200));
+  --color-background-overlay: light-dark(oklch(100% 0 0), oklch(21% 0.011 275));
+  --color-scrim: light-dark(oklch(25% 0.01 275 / 45%), oklch(8% 0.01 275 / 78%));
+  --color-input-disabled-background: light-dark(oklch(96.2% 0.003 275), oklch(17.8% 0.009 275));
+  --color-dropdown-item-hover-background: light-dark(oklch(95% 0.004 275), oklch(24.5% 0.012 275));
+  --color-segmented-control-background: light-dark(oklch(94.5% 0.004 275), oklch(12.8% 0.007 275));
+  --color-segmented-control-selected-background: light-dark(oklch(100% 0 0), oklch(24.5% 0.012 275));
+  --color-badge-neutral-background: light-dark(oklch(93.5% 0.004 275), oklch(24.5% 0.012 275));
+  --color-tab-count-selected-background: light-dark(oklch(94% 0.03 200), oklch(26% 0.04 200));
+  --color-kbd-background: light-dark(oklch(96.6% 0.003 275), oklch(17.8% 0.009 275));
+
+  /* ----- Text ----------------------------------------------------------------
+   * Contrast on the primary surface: primary 16:1, secondary 8:1,
+   * tertiary at least 5.3:1 in both schemes. */
+  --color-text-primary: light-dark(oklch(21% 0.01 275), oklch(95.5% 0.005 275));
+  --color-text-secondary: light-dark(oklch(42% 0.014 275), oklch(79% 0.012 275));
+  --color-text-tertiary: light-dark(oklch(50% 0.014 275), oklch(70% 0.014 275));
+  --color-text-disabled: light-dark(oklch(70% 0.01 275), oklch(45% 0.012 275));
+  --color-text-error-primary: light-dark(oklch(50% 0.16 22), #e48b8f);
+  --color-text-error-placeholder: light-dark(oklch(58% 0.13 22), oklch(70% 0.09 22));
+  --color-input-disabled-text: light-dark(oklch(62% 0.01 275), oklch(52% 0.012 275));
+  --color-input-disabled-foreground: light-dark(oklch(70% 0.01 275), oklch(45% 0.012 275));
+  --color-text-on-danger: light-dark(oklch(100% 0 0), oklch(14.5% 0.008 275));
+  --color-button-primary-disabled-foreground: light-dark(oklch(60% 0.01 275), oklch(55% 0.012 275));
+  --color-foreground-disabled-danger: light-dark(oklch(75% 0.06 22), oklch(55% 0.06 22));
+
+  /* ----- Icons ------------------------------------------------------------- */
+  --color-foreground-icon-primary: light-dark(oklch(25% 0.01 275), oklch(92% 0.006 275));
+  --color-foreground-icon-secondary: light-dark(oklch(45% 0.014 275), oklch(76% 0.012 275));
+  --color-foreground-icon-tertiary: light-dark(oklch(52% 0.014 275), oklch(68% 0.014 275));
+  --color-foreground-icon-quaternary: light-dark(oklch(62% 0.012 275), oklch(56% 0.014 275));
+  --color-foreground-icon-error: light-dark(oklch(50% 0.16 22), #e48b8f);
+  --color-icon-button-disabled-foreground: light-dark(oklch(70% 0.01 275), oklch(45% 0.012 275));
+
+  /* ----- Lines --------------------------------------------------------------
+   * border-button-default ("control edge") keeps a 3:1 boundary against the
+   * page in both schemes; separators are structural only. */
+  --color-border-button-default: light-dark(oklch(62% 0.012 275), oklch(47% 0.014 275));
+  --color-border-button-hover: light-dark(oklch(48% 0.014 275), oklch(60% 0.014 275));
+  --color-border-button-active: light-dark(oklch(40% 0.014 275), oklch(68% 0.014 275));
+  --color-border-checkbox-default: light-dark(oklch(62% 0.012 275), oklch(52% 0.014 275));
+  --color-border-checkbox-hover: light-dark(oklch(48% 0.014 275), oklch(64% 0.014 275));
+  --color-border-error-default: light-dark(oklch(50% 0.16 22), #e48b8f);
+  --color-border-focus-ring: light-dark(oklch(48% 0.085 200), #58c7c8);
+  --color-separator-border: light-dark(oklch(90% 0.005 275), oklch(28.5% 0.012 275));
+  --color-separator-border-strong: light-dark(oklch(85% 0.006 275), oklch(33% 0.013 275));
+
+  /* ----- Status: always paired with a text label and an icon ---------------- */
+  --color-status-confirmed: light-dark(oklch(46% 0.1 155), #75c99b);
+  --color-status-review: light-dark(oklch(50% 0.105 75), #d7af62);
+  --color-status-restriction: light-dark(oklch(50% 0.16 22), #e48b8f);
+  --color-status-context: light-dark(oklch(48% 0.13 255), #79aee8);
+
+  /* Notification (toast) icon circles reuse the status family. */
+  --color-notification-information-background: light-dark(oklch(95% 0.03 255), oklch(24% 0.04 255));
+  --color-notification-information-foreground: var(--color-status-context);
+  --color-notification-success-background: light-dark(oklch(95% 0.035 155), oklch(24% 0.04 155));
+  --color-notification-success-foreground: var(--color-status-confirmed);
+  --color-notification-error-background: light-dark(oklch(95% 0.03 22), oklch(24% 0.045 22));
+  --color-notification-error-foreground: var(--color-status-restriction);
+
+  /* ----- Data marks ---------------------------------------------------------- */
+  --color-chart-bar: light-dark(oklch(48% 0.085 200), #58c7c8);
+  --color-chart-secondary: light-dark(oklch(48% 0.13 255), #79aee8);
+  --color-chart-track: light-dark(oklch(93.5% 0.004 275), oklch(24.5% 0.012 275));
+}

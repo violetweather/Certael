@@ -12,3 +12,7 @@ depend on a language serializer.
 
 The pre-1.0 JSON-producing C ABI is replaced. Every language and engine adapter
 must pass shared golden vectors before protocol v1 freezes.
+
+## Upgrade checks
+
+The [0.5.0-alpha.1 upgrade](../platform-upgrade.md) preserves action protocol v1. Optional hybrid grant signatures require compatible readers before activation.

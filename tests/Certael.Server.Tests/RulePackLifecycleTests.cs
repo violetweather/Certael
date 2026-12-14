@@ -124,4 +124,21 @@ public sealed class RulePackLifecycleTests
                     new FieldExpression("quantity", RuleDataSource.Request),
                     new ConstantExpression(0)))
         ]);
+
+    [Fact]
+    public void HybridPacksRequireBothSignatureHalves()
+    {
+        Assert.SkipUnless(Certael.Server.Cryptography.HybridSignature.IsSupported, "This platform has no ML-DSA support.");
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using MLDsa postQuantum = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
+        var keys = new Dictionary<string, ECDsa> { ["k"] = key };
+        var postQuantumKeys = new Dictionary<string, MLDsa> { ["k"] = postQuantum };
+        RulePackDocument document = Document("1.0.0", RuleDataProvenance.AuthoritativeState, 80);
+        SignedRulePack hybrid = new RulePackCompiler(key, "k", postQuantum).CompileAndSign(document);
+        SignedRulePack classical = new RulePackCompiler(key, "k").CompileAndSign(document);
+        Assert.True(new RulePackVerifier(keys, postQuantumKeys).Verify(hybrid));
+        Assert.False(new RulePackVerifier(keys, postQuantumKeys).Verify(classical));
+        Assert.True(new RulePackVerifier(keys).Verify(classical));
+        Assert.False(new RulePackVerifier(keys).Verify(hybrid));
+    }
 }

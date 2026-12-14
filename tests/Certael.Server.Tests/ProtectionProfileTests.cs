@@ -6,6 +6,22 @@ namespace Certael.Server.Tests;
 public sealed class ProtectionProfileTests
 {
     [Fact]
+    public async Task SignedProfileMustBelongToTheActionTenant()
+    {
+        using var key = ECDsa.Create();
+        var verifier = new ProtectionProfileVerifier(new Dictionary<string, ECDsa> { ["key"] = key });
+        var signed = new ProtectionProfileCompiler(key, "key").CompileAndSign(Profile("1.0.0"));
+        var engine = new Certael.Server.Actions.CertaelServerEngine(null!, null!, TimeProvider.System, verifier);
+        var binding = new Certael.Server.Actions.ActionBinding("inventory.craft", "game", "prod", "m", "s", "b",
+            TenantId: "other", ProtectionProfileId: "competitive");
+        await Assert.ThrowsAsync<ArgumentException>("signedProfile", () =>
+            engine.ValidateAndExecuteAsync<int, int, int>(ReadOnlyMemory<byte>.Empty, binding,
+                signed, _ => throw new InvalidOperationException(), (_, _) => throw new InvalidOperationException(),
+                (_, _, _) => throw new InvalidOperationException(),
+                cancellationToken: TestContext.Current.CancellationToken).AsTask());
+    }
+
+    [Fact]
     public void SignedProfileDetectsPolicySubstitution()
     {
         using ECDsa key = ECDsa.Create();
@@ -80,4 +96,21 @@ public sealed class ProtectionProfileTests
                 ["inventory.craft"] = new("example.Craft.v1", 1, new(10, 10_000),
                     ["economy", "revision"])
             }, new(AdmissionUnavailableMode.Deny, RulesUnavailableMode.Indeterminate));
+
+    [Fact]
+    public void HybridProfilesRequireBothSignatureHalves()
+    {
+        Assert.SkipUnless(Certael.Server.Cryptography.HybridSignature.IsSupported, "This platform has no ML-DSA support.");
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using MLDsa postQuantum = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
+        var keys = new Dictionary<string, ECDsa> { ["k"] = key };
+        var postQuantumKeys = new Dictionary<string, MLDsa> { ["k"] = postQuantum };
+        SignedProtectionProfile hybrid = new ProtectionProfileCompiler(key, "k", postQuantum)
+            .CompileAndSign(Profile("1.0.0"));
+        SignedProtectionProfile classical = new ProtectionProfileCompiler(key, "k")
+            .CompileAndSign(Profile("1.0.0"));
+        Assert.True(new ProtectionProfileVerifier(keys, postQuantumKeys).Verify(hybrid));
+        Assert.False(new ProtectionProfileVerifier(keys, postQuantumKeys).Verify(classical));
+        Assert.True(new ProtectionProfileVerifier(keys).Verify(classical));
+    }
 }

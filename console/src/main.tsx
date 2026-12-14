@@ -1,29 +1,18 @@
-import React from 'react'
-import ReactDOM from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { TooltipProvider } from '@radix-ui/react-tooltip'
-import '@fontsource/ibm-plex-sans/latin-300.css'
-import '@fontsource/ibm-plex-sans/latin-400.css'
-import '@fontsource/ibm-plex-sans/latin-500.css'
-import '@fontsource/ibm-plex-sans/latin-600.css'
-import '@fontsource/ibm-plex-mono/latin-400.css'
-import './styles/tokens.css'
-import './styles/app.css'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import '@fontsource-variable/geist'
+import '@fontsource-variable/geist-mono'
+import './styles/globals.css'
+import { applyTheme } from './lib/theme'
 import { App } from './App'
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false },
-    mutations: { retry: false },
-  },
-})
+// Apply the stored theme before the first render so the page never flashes
+// the other scheme. (An inline script in index.html would be faster, but the
+// Content-Security-Policy does not allow inline scripts.)
+applyTheme()
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider delayDuration={350}>
-        <App />
-      </TooltipProvider>
-    </QueryClientProvider>
-  </React.StrictMode>,
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
 )

@@ -1,5 +1,7 @@
 # TypeScript server SDK
 
+For upgrades, drain all active sessions before moving writers to 0.5.0-alpha.1. Keep the JS package and platform binary together. Review the [admission contract](#admissionstore) and [rollback order](platform-upgrade.md).
+
 `@certael/server` is the Node.js 22+ ESM SDK for an authoritative game server.
 It verifies a canonical action envelope, reserves replay admission, executes a
 trusted game callback against server-owned state, and stages the result and event
@@ -11,7 +13,7 @@ client or engine project.
 
 ## Status and boundaries
 
-The current package version is `0.4.0-alpha.4`.
+The current package version is `0.5.0-alpha.1`.
 
 It provides:
 
@@ -46,19 +48,23 @@ the game's database transaction, request schemas, or authoritative invariants.
 
 ## Install from a Certael release
 
-Download these files from the same Certael GitHub release:
-
-- `certael-typescript-vX.Y.Z.tar.gz`;
-- the matching `certael-server-<platform>-X.Y.Z.tgz` native npm package;
-- `checksums-sha256.txt` and its Sigstore bundle.
-
-Verify both packages before installation. Install the main package and the exact
-native package together when using GitHub release files:
+For the direct upgrade from Core 0.4.0-alpha.4, stop old writers, drain
+active sessions and save the old dependency lockfile. Verify the target
+archives against the same release's `checksums-sha256.txt` and provenance.
+For Linux x64, extract `certael-typescript-v0.5.0-alpha.1.tar.gz` and
+`certael-native-linux-x86_64-v0.5.0-alpha.1.tar.gz` separately. The second
+archive contains the verifier package under `npm/`. Place the two inner
+packages in `vendor/` under the server project.
 
 ```bash
-pnpm add ./vendor/certael-server-0.4.0-alpha.4.tgz \
-  ./vendor/certael-server-linux-x64-0.4.0-alpha.4.tgz
+pnpm add ./vendor/certael-server-0.5.0-alpha.1.tgz \
+  ./vendor/certael-server-linux-x64-0.5.0-alpha.1.tgz
+node --input-type=module -e "import {loadPlatformNativeAddon} from '@certael/server'; console.log(loadPlatformNativeAddon().certaelNodeAbiVersion())"
 ```
+
+Expect ABI 2. Choose the matching platform package on another OS.
+Rebuild and start new sessions with the new writers. Preserve old data
+for rollback. Never clear a shared Redis database.
 
 The main package declares all four native packages as exact optional
 dependencies; the package manager selects the current OS and CPU. Certael never
@@ -123,6 +129,7 @@ interface AdmissionStore {
     actionId: string,
     sequence: bigint,
     signal?: AbortSignal,
+    chain?: AdmissionChain,
   ): Promise<'reserved' | 'duplicate' | 'replay'>
 }
 ```
@@ -132,6 +139,18 @@ Return:
 - `reserved` only when this action ID and sequence are newly accepted;
 - `duplicate` when the action ID was already reserved;
 - `replay` for a consumed, stale, or invalid sequence.
+
+**Upgrade existing deployments** by draining active sessions before switching
+all writers to this SDK, then issuing fresh sessions. Legacy Redis records lack
+the signed digest needed for continuation. Keep their expiry intact. Set the
+store TTL to cover the full session lifetime.
+
+`handleAction` supplies `AdmissionChain` to the store. Custom implementations
+must compare the sequence and digest together before reserving. The first
+action requires an empty record and the initial sequence. Each later action
+requires exactly the next sequence and the previous signed digest. Save
+`chain.signedDigest` with the newly accepted sequence. Direct calls without
+chain data are for legacy callers only and cannot advance a chained record.
 
 `RedisAdmissionStore` uses one Lua operation, compares decimal unsigned-64-bit
 sequences without floating-point conversion, bounds per-session action fields,

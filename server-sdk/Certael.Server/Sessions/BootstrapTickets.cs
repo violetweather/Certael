@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using Certael.Server.Cryptography;
 using NSec.Cryptography;
 
 namespace Certael.Server.Sessions;
@@ -37,10 +38,14 @@ public interface IBootstrapSigningProvider
         string tenantId, string environmentId, DateTimeOffset now);
 }
 
+/// <summary>
+/// A ticket signing key. With <paramref name="PostQuantumKey"/> set, tickets carry a hybrid
+/// ECDSA + ML-DSA signature (see <see cref="HybridSignature"/>) and only hybrid signatures verify.
+/// </summary>
 public sealed record BootstrapSigningKey(
     string KeyId, ECDsa Key, DateTimeOffset NotBefore, DateTimeOffset NotAfter,
     bool Revoked = false, string Usage = "ticket-signing",
-    string TenantId = "*", string EnvironmentId = "*");
+    string TenantId = "*", string EnvironmentId = "*", MLDsa? PostQuantumKey = null);
 
 public sealed class BootstrapSigningKeyRing : IDisposable
 {
@@ -85,6 +90,8 @@ public sealed class BootstrapSigningKeyRing : IDisposable
     public void Dispose()
     {
         foreach (ECDsa key in _keys.Values.Select(value => value.Key).Distinct()) key.Dispose();
+        foreach (MLDsa key in _keys.Values.Select(value => value.PostQuantumKey).OfType<MLDsa>().Distinct())
+            key.Dispose();
     }
 }
 
@@ -96,7 +103,7 @@ public sealed class KeyRingBootstrapSigningProvider(BootstrapSigningKeyRing keyR
     {
         BootstrapSigningKey key = keyRing.Active(now, tenantId, environmentId);
         return new BootstrapSignature(key.KeyId,
-            key.Key.SignData(domainSeparatedClaims.Span, HashAlgorithmName.SHA256));
+            HybridSignature.Sign(key.Key, key.PostQuantumKey, domainSeparatedClaims.Span));
     }
 }
 
@@ -124,7 +131,7 @@ public sealed class BootstrapTicketSigner
         BootstrapSignature signature = _provider.Sign(CreateSigningMessage(payload),
             claims.TenantId, claims.EnvironmentId, now);
         if (string.IsNullOrWhiteSpace(signature.KeyId) || signature.KeyId.Length > 128
-            || signature.Signature.Length is < 64 or > 256)
+            || signature.Signature.Length < 64 || signature.Signature.Length > HybridSignature.MaximumLength)
             throw new CryptographicException("Signing provider returned invalid metadata.");
         return new SignedBootstrapTicket(payload, signature.Signature, signature.KeyId);
     }
@@ -187,7 +194,7 @@ public sealed class BootstrapTicketValidator
     {
         DateTimeOffset now = _timeProvider.GetUtcNow();
         if (ticket.Claims.Length is < 1 or > BinaryBootstrapTicketClaimsCodec.MaximumClaimsLength
-            || ticket.Signature.Length is < 64 or > 256
+            || ticket.Signature.Length < 64 || ticket.Signature.Length > HybridSignature.MaximumLength
             || string.IsNullOrWhiteSpace(ticket.KeyId) || ticket.KeyId.Length > 128)
             return TicketValidationResult.Reject("INVALID_TICKET");
         BootstrapSigningKey? verificationKey = _keyRing.Verification(ticket.KeyId, now);
@@ -195,8 +202,8 @@ public sealed class BootstrapTicketValidator
             return TicketValidationResult.Reject("UNKNOWN_SIGNING_KEY");
         try
         {
-            if (!verificationKey.Key.VerifyData(BootstrapTicketSigner.CreateSigningMessage(ticket.Claims),
-                    ticket.Signature, HashAlgorithmName.SHA256))
+            if (!HybridSignature.Verify(verificationKey.Key, verificationKey.PostQuantumKey,
+                    BootstrapTicketSigner.CreateSigningMessage(ticket.Claims), ticket.Signature))
                 return TicketValidationResult.Reject("INVALID_SIGNATURE");
         }
         catch (Exception exception) when (exception is CryptographicException or ArgumentException)

@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using Certael.Api.Security;
@@ -98,6 +99,8 @@ public sealed record EconomyProfileDeploymentRequest(string TenantId, string Gam
 public sealed class EconomyProfileTrust : IDisposable
 {
     private readonly Dictionary<string, ECDsa> _keys = new(StringComparer.Ordinal);
+    // Key ids listed here accept only hybrid ECDSA + ML-DSA signatures.
+    private readonly Dictionary<string, MLDsa> _postQuantumKeys = new(StringComparer.Ordinal);
     private readonly TimeProvider _clock;
 
     public EconomyProfileTrust(IConfiguration configuration, IHostEnvironment environment,
@@ -129,6 +132,8 @@ public sealed class EconomyProfileTrust : IDisposable
                     _keys.Add(keyId, key);
                 }
                 catch { key.Dispose(); throw; }
+                if (HybridSignature.LoadKeyFile(item["PostQuantumPublicKeyPemPath"]) is { } postQuantum)
+                    _postQuantumKeys.Add(keyId, postQuantum);
             }
         }
         catch
@@ -139,15 +144,17 @@ public sealed class EconomyProfileTrust : IDisposable
     }
 
     public EconomyProtectionProfile Verify(SignedEconomyProtectionProfile signed) =>
-        EconomyProtectionProfileSigner.Verify(signed, _keys, _clock.GetUtcNow());
+        EconomyProtectionProfileSigner.Verify(signed, _keys, _clock.GetUtcNow(), _postQuantumKeys);
 
     public RelationshipProtectionProfile Verify(SignedRelationshipProtectionProfile signed) =>
-        RelationshipProtectionProfileSigner.Verify(signed, _keys, _clock.GetUtcNow());
+        RelationshipProtectionProfileSigner.Verify(signed, _keys, _clock.GetUtcNow(), _postQuantumKeys);
 
     public void Dispose()
     {
         foreach (ECDsa key in _keys.Values) key.Dispose();
         _keys.Clear();
+        foreach (MLDsa key in _postQuantumKeys.Values) key.Dispose();
+        _postQuantumKeys.Clear();
     }
 
     private static bool ValidIdentifier(string value) => !string.IsNullOrWhiteSpace(value)

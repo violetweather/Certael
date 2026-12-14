@@ -62,3 +62,7 @@ The setup application uses a quiet two-column workspace: a narrow persistent pha
 - The 820-pixel minimum preserves the phase rail and a usable content column; native OS scaling and text wrapping remain supported without hiding the active action.
 - No fake percentages. Download and operation activity is indeterminate unless byte totals are reported by the installer engine.
 - Controls retain native focus, keyboard, scaling, and accessibility behavior on every OS.
+
+## Upgrade checks
+
+When reviewing the 0.4.0-alpha.4 to 0.5.0-alpha.1 update, show the existing root, component changes and verification outcome before Apply. Keep recovery steps distinct from fresh installation.
