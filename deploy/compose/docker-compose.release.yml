@@ -2,7 +2,7 @@ name: certael
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: certael
@@ -17,7 +17,7 @@ services:
     volumes: ["postgres-data:/var/lib/postgresql/data"]
 
   control-postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     profiles: ["multi-region"]
     environment:
@@ -39,13 +39,13 @@ services:
     volumes: ["redis-data:/data"]
 
   nats:
-    image: nats:2.11-alpine
+    image: nats:2.15-alpine
     restart: unless-stopped
     command: ["-js", "-sd", "/data"]
     volumes: ["nats-data:/data"]
 
   clickhouse:
-    image: clickhouse/clickhouse-server:25.8-alpine
+    image: clickhouse/clickhouse-server:26.7-alpine
     environment:
       CLICKHOUSE_USER: certael
       CLICKHOUSE_PASSWORD: ${CERTAEL_CLICKHOUSE_PASSWORD:?Set CERTAEL_CLICKHOUSE_PASSWORD}
