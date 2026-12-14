@@ -1,5 +1,7 @@
 # Certael normative security contract
 
+The [direct upgrade to 0.5.0-alpha.1](platform-upgrade.md) remains subject to the [open acceptance checks](acceptance-status.md). An installation smoke test does not certify the 1.0 contract.
+
 This document defines Certael's 1.0 security claim. **MUST**, **MUST NOT**,
 **SHOULD**, and **MAY** describe normative requirements.
 

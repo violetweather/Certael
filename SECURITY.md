@@ -6,6 +6,10 @@ Certael is pre-1.0. Only the latest default-branch revision and newest published
 pre-release receive security fixes. A stable support window will be published
 before 1.0.
 
+For the [0.5.0-alpha.1 upgrade](docs/platform-upgrade.md), include the
+starting release, target release, last migration ID and affected component
+in a private report. Remove credentials, player data and signing material.
+
 ## Reporting a vulnerability
 
 Do not open a public issue. Use GitHub private vulnerability reporting for the

@@ -1,5 +1,8 @@
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace Certael.Server.Actions;
 
@@ -25,31 +28,43 @@ public sealed record SessionAuthorization(
 
 public static class SessionBindingDigest
 {
+    private const int StackLimit = 1024;
+
     public static byte[] Compute(SessionAuthorization session)
     {
-        using var stream = new MemoryStream();
-        Write(stream, session.SessionId); Write(stream, session.TenantId);
-        Write(stream, session.GameId); Write(stream, session.EnvironmentId);
-        Write(stream, session.PlayerSubject); Write(stream, session.MatchId);
-        Write(stream, session.AuthoritativeServerId); Write(stream, session.BuildId);
-        Write(stream, session.ProtectionProfileId); Write(stream, session.SigningKeyId);
-        Write(stream, session.ProtocolMinimum); Write(stream, session.ProtocolMaximum);
-        return SHA256.HashData(stream.ToArray());
+        // Ten length-prefixed UTF-8 strings, then two big-endian 32-bit integers.
+        int size = checked(Size(session.SessionId) + Size(session.TenantId)
+            + Size(session.GameId) + Size(session.EnvironmentId)
+            + Size(session.PlayerSubject) + Size(session.MatchId)
+            + Size(session.AuthoritativeServerId) + Size(session.BuildId)
+            + Size(session.ProtectionProfileId) + Size(session.SigningKeyId) + 8);
+        byte[]? rented = size <= StackLimit ? null : ArrayPool<byte>.Shared.Rent(size);
+        Span<byte> buffer = rented is null ? stackalloc byte[StackLimit] : rented;
+        try
+        {
+            int offset = 0;
+            Write(buffer, ref offset, session.SessionId); Write(buffer, ref offset, session.TenantId);
+            Write(buffer, ref offset, session.GameId); Write(buffer, ref offset, session.EnvironmentId);
+            Write(buffer, ref offset, session.PlayerSubject); Write(buffer, ref offset, session.MatchId);
+            Write(buffer, ref offset, session.AuthoritativeServerId); Write(buffer, ref offset, session.BuildId);
+            Write(buffer, ref offset, session.ProtectionProfileId); Write(buffer, ref offset, session.SigningKeyId);
+            BinaryPrimitives.WriteUInt32BigEndian(buffer[offset..], session.ProtocolMinimum);
+            BinaryPrimitives.WriteUInt32BigEndian(buffer[(offset + 4)..], session.ProtocolMaximum);
+            return SHA256.HashData(buffer[..size]);
+        }
+        finally
+        {
+            if (rented is not null) ArrayPool<byte>.Shared.Return(rented, clearArray: true);
+        }
     }
 
-    private static void Write(Stream stream, string value)
-    {
-        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(value);
-        Span<byte> length = stackalloc byte[8];
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt64BigEndian(length, checked((ulong)bytes.Length));
-        stream.Write(length); stream.Write(bytes);
-    }
+    private static int Size(string value) => checked(8 + Encoding.UTF8.GetByteCount(value));
 
-    private static void Write(Stream stream, uint value)
+    private static void Write(Span<byte> buffer, ref int offset, string value)
     {
-        Span<byte> bytes = stackalloc byte[4];
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
-        stream.Write(bytes);
+        int written = Encoding.UTF8.GetBytes(value, buffer[(offset + 8)..]);
+        BinaryPrimitives.WriteUInt64BigEndian(buffer[offset..], (ulong)written);
+        offset += 8 + written;
     }
 }
 
@@ -182,7 +197,7 @@ public sealed class InMemoryActionAdmissionStore : IActionAdmissionStore
     {
         public readonly object Gate = new();
         public ulong? HighestSequence;
-        public byte[] LastDigest = new byte[32];
+        public readonly byte[] LastDigest = new byte[32];
         public readonly Dictionary<string, Queue<DateTimeOffset>> Rates = new(StringComparer.Ordinal);
     }
 
@@ -213,13 +228,13 @@ public sealed class InMemoryActionAdmissionStore : IActionAdmissionStore
             if (rate.Count >= policy.MaximumActions)
             {
                 state.HighestSequence = admission.Sequence;
-                state.LastDigest = admission.ActionDigest.ToArray();
+                admission.ActionDigest.Span.CopyTo(state.LastDigest);
                 return ValueTask.FromResult(ActionAdmissionDecision.Reject("ACTION_RATE_LIMITED"));
             }
 
             rate.Enqueue(admission.ReceivedAt);
             state.HighestSequence = admission.Sequence;
-            state.LastDigest = admission.ActionDigest.ToArray();
+            admission.ActionDigest.Span.CopyTo(state.LastDigest);
             return ValueTask.FromResult(ActionAdmissionDecision.Allow());
         }
     }

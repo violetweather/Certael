@@ -1,0 +1,287 @@
+# Certael Helm values.
+#
+# This chart deploys only Certael workloads. Run PostgreSQL, Redis, NATS JetStream,
+# and ClickHouse as managed services or with their own operators, then point the
+# connection settings below at them. Every secret is referenced by name; the chart
+# never renders secret material.
+
+global:
+  imageRegistry: ghcr.io/violetweather
+  # Defaults to the chart appVersion. Pin a digest in production with imageDigests.
+  imageTag: ""
+  imagePullPolicy: IfNotPresent
+  imagePullSecrets: []
+  # ASPNETCORE_ENVIRONMENT / DOTNET_ENVIRONMENT for every workload.
+  environment: Production
+
+# Tenants this deployment processes. The first entry is the primary tenant.
+tenants: []
+#  - studio
+
+# Optional OTLP endpoint (gRPC 4317 or HTTP 4318). See deploy/observability.
+otel:
+  endpoint: ""
+  protocol: grpc
+
+# Secret with keys "postgres" and "redis" holding .NET connection strings.
+connectionStrings:
+  existingSecret: certael-connection-strings
+
+nats:
+  url: nats://nats:4222
+
+clickhouse:
+  url: http://clickhouse:8123
+  database: default
+  # Secret with keys "username" and "password" (optional).
+  existingSecret: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1654
+  runAsGroup: 1654
+  fsGroup: 1654
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# Extra CA bundle (PEM) trusted by every workload, for example the root that issues
+# game-server client certificates. An init container appends it to the system bundle.
+trust:
+  clientCaSecret: ""        # Secret with one or more *.crt keys
+  initImage: alpine:3.22
+
+api:
+  enabled: true
+  replicas: 3
+  image: certael-api
+  resources:
+    requests: { cpu: 500m, memory: 512Mi }
+    limits: { memory: 1Gi }
+  service:
+    # mTLS terminates in Kestrel, so expose the API at layer 4 (no TLS-terminating ingress).
+    type: LoadBalancer
+    port: 443
+    annotations: {}
+    loadBalancerSourceRanges: []
+  # kubernetes.io/tls Secret for Kestrel. The certificate must cover the public
+  # name and certael-api.<namespace>.svc for in-cluster callers such as the console.
+  tlsSecret: certael-api-tls
+  # Secret mounted at /run/secrets/certael. Reference its files from appsettings
+  # (for example ticket-signing.pem, agent-ed25519.key, rules-public.pem,
+  # compatibility.pb, compatibility-trust-store.json).
+  keysSecret: certael-api-keys
+  # Rendered to /app/appsettings.Production.json. Keep secrets out of this block.
+  appsettings:
+    Authentication:
+      Authority: https://identity.example.com/
+      Audience: certael-api
+    Signing:
+      ActiveKeyId: ticket-2026-10
+      PrivateKeyPemPath: /run/secrets/certael/ticket-signing.pem
+      Issuer: https://certael.example.com
+      Audience: certael-session
+    Agent:
+      SigningKeyId: agent-policy-2026-10
+      SigningPrivateKeyPath: /run/secrets/certael/agent-ed25519.key
+      # Enable together with a fresh key ID after all Agent verifiers are upgraded.
+      # PostQuantumPrivateKeyPath: /run/secrets/certael/grants.pem
+      RequireHybridGrants: false
+      Policies: []
+      ApprovedBuilds: []
+    ConfigurationSigning:
+      TrustedKeys:
+        - KeyId: rules-2026-q4
+          PublicKeyPemPath: /run/secrets/certael/rules-public.pem
+    Compatibility:
+      SignedManifestPath: /run/secrets/certael/compatibility.pb
+      TrustStorePath: /run/secrets/certael/compatibility-trust-store.json
+      MinimumRevision: 1
+    Privacy:
+      RawAgentReportRetentionMinutes: 1440
+      DerivedEvidenceRetentionDays: 30
+    # 0 turns a bucket off. Size both for peak traffic before you turn them on.
+    # Each API replica keeps its own buckets, so the cluster ceiling is about replicas x value.
+    RateLimiting:
+      TenantPermitsPerMinute: 0
+      IdentityPermitsPerMinute: 0
+    Tenancy:
+      PlatformTenantId: ""
+      EnforceRegistry: false
+    PlayerReports:
+      AutoEscalate: true
+      EscalationThreshold: 5
+      EscalationWindowHours: 24
+      RetentionDays: 30
+    OpenApi:
+      Enabled: false
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 65
+  podDisruptionBudget:
+    minAvailable: 2
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+eventWorker:
+  enabled: true
+  replicas: 2
+  image: certael-event-worker
+  resources:
+    requests: { cpu: 200m, memory: 256Mi }
+    limits: { memory: 512Mi }
+  settings:
+    BatchSize: 100
+    MaximumAttempts: 12
+    RawEventRetentionDays: 30
+  notifications:
+    enabled: false
+    # Example: https://console.example.com. Used for case links in messages.
+    consoleBaseUrl: ""
+    # Secret mounted at /run/secrets/certael-notifications. Each endpoint below
+    # references files from it (webhook URLs embed credentials).
+    secret: certael-notifications
+    endpoints: []
+    #  - Name: security-discord
+    #    Kind: Discord
+    #    TenantId: studio
+    #    EnvironmentId: production
+    #    Events: [CaseOpened, BoundedActionApproved]
+    #    UrlFile: /run/secrets/certael-notifications/discord-url
+    #  - Name: siem
+    #    Kind: Generic
+    #    TenantId: studio
+    #    UrlFile: /run/secrets/certael-notifications/siem-url
+    #    SigningSecretFile: /run/secrets/certael-notifications/siem-hmac
+    #  - Name: oncall-email
+    #    Kind: Email
+    #    TenantId: studio
+    #    Email:
+    #      SmtpHost: smtp.example.com
+    #      SmtpPort: 587
+    #      From: certael@example.com
+    #      To: [security-oncall@example.com]
+    #      UsernameFile: /run/secrets/certael-notifications/smtp-user
+    #      PasswordFile: /run/secrets/certael-notifications/smtp-password
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+analyticsWorker:
+  enabled: true
+  replicas: 2
+  image: certael-analytics-worker
+  resources:
+    requests: { cpu: 500m, memory: 512Mi }
+    limits: { memory: 2Gi }
+  settings:
+    ConsumerName: certael-clickhouse-v1
+    RawEventRetentionDays: 30
+    DerivedAnalyticsRetentionDays: 90
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+console:
+  enabled: true
+  # More than one replica needs a ReadWriteMany volume for the shared cookie key ring.
+  replicas: 1
+  image: certael-console
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { memory: 384Mi }
+  # Secret with keys: oidc-client-secret, exchange-client-secret, workload.pfx,
+  # and optionally workload-password.
+  secret: certael-console
+  appsettings:
+    Authentication:
+      Authority: https://identity.example.com/
+      ClientId: certael-console
+      Scopes: [openid, profile, offline_access]
+    TokenExchange:
+      Audience: certael-api
+      # Add mutating scopes explicitly, for example "configurations:approve".
+      Scopes: ""
+    Core:
+      # In-cluster HTTPS name covered by the API certificate.
+      BaseUrl: ""
+  service:
+    type: ClusterIP
+    port: 80
+  ingress:
+    enabled: false
+    className: ""
+    host: console.example.com
+    annotations: {}
+    tlsSecret: certael-console-tls
+
+coordinator:
+  enabled: false
+  replicas: 1
+  image: certael-coordinator
+  # Secret with keys: control-postgres (connection string), signing-key-pkcs8 (base64),
+  # and TLS material tls.crt, tls.key, client-ca.crt.
+  secret: certael-coordinator
+  signingKeyId: ""
+  # One entry per client or operator certificate. Each entry has certificateSha256 and tenantId.
+  tenantBindings: []
+  failoverCertificateThumbprints: []
+  service:
+    type: LoadBalancer
+    port: 443
+
+networkPolicy:
+  enabled: true
+  # Namespaces or IP blocks allowed to reach the API (game servers, console).
+  apiIngressFrom:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+  # Egress to data services and the identity provider. Narrow this in production.
+  egressTo:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+
+backup:
+  enabled: false
+  schedule: "17 3 * * *"
+  image: postgres:17-alpine
+  # Secret with key "postgres-url" (libpq URL, for example postgresql://user:pass@host:5432/certael?sslmode=require).
+  # Optionally "control-postgres-url" for the coordinator database.
+  secret: certael-backup
+  retentionDays: 14
+  persistence:
+    size: 50Gi
+    storageClass: ""
+  s3:
+    enabled: false
+    bucket: ""
+    prefix: certael/
+    region: ""
+    endpoint: ""
+    image: amazon/aws-cli:2.27.0
+    # Secret with AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, or leave empty for IRSA/workload identity.
+    credentialsSecret: ""
+
+observability:
+  prometheusRule:
+    enabled: false
+    labels: {}
+  grafanaDashboards:
+    enabled: false
+    # Label watched by the Grafana dashboard sidecar.
+    labels:
+      grafana_dashboard: "1"

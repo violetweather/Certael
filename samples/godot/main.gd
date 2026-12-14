@@ -3,20 +3,20 @@ extends Node
 # Offline API example. A real game receives the challenge and verified binding
 # from its server and sends the resulting envelope back over its game transport.
 func _ready() -> void:
-	if not ClassDB.class_exists("CertaelNative") or not Certael.initialize():
-		_fail("GDExtension initialization")
+	if not Certael.initialize():
+		_fail("runtime initialization")
 		return
-	var public_key := Certael.create_session_public_key()
+	var public_key := await Certael.create_session_public_key_async()
 	if public_key.size() != 32 or not Certael.initialize():
 		_fail("session initialization")
 		return
-	var same_key := Certael.create_session_public_key()
+	var same_key := await Certael.create_session_public_key_async()
 	if same_key != public_key:
 		_fail("session reuse")
 		return
 	var ticket := "sample-ticket-01".to_utf8_buffer()
 	var challenge := "sample-challenge".to_utf8_buffer()
-	var proof := Certael.sign_redemption(ticket, challenge)
+	var proof := await Certael.sign_redemption_async(ticket, challenge)
 	if proof.size() != 64:
 		_fail("redemption call")
 		return
@@ -30,7 +30,7 @@ func _ready() -> void:
 	if not Certael.activate_session(binding):
 		_fail("session activation")
 		return
-	var envelope := Certael.authorize_action(
+	var envelope := await Certael.authorize_action_async(
 		"inventory.craft", "example.Craft.v1", 1, PackedByteArray([8, 1]))
 	if envelope.is_empty():
 		_fail("action envelope")

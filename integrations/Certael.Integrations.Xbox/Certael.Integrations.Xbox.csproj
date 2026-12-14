@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><PackageId>Certael.Integrations.Xbox</PackageId><Description>Xbox services token verification for Certael.</Description></PropertyGroup><ItemGroup><ProjectReference Include="../../server-sdk/Certael.Server/Certael.Server.csproj" /></ItemGroup></Project>

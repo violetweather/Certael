@@ -12,6 +12,12 @@ macos.release.arm64 = "res://addons/certael/bin/libcertael.macos.template_releas
 macos.release.x86_64 = "res://addons/certael/bin/libcertael.macos.template_release.x86_64.dylib"
 macos.debug.arm64 = "res://addons/certael/bin/libcertael.macos.template_release.arm64.dylib"
 macos.debug.x86_64 = "res://addons/certael/bin/libcertael.macos.template_release.x86_64.dylib"
+android.release.arm64 = "res://addons/certael/bin/libcertael.android.template_release.arm64.so"
+android.debug.arm64 = "res://addons/certael/bin/libcertael.android.template_release.arm64.so"
+android.release.x86_64 = "res://addons/certael/bin/libcertael.android.template_release.x86_64.so"
+android.debug.x86_64 = "res://addons/certael/bin/libcertael.android.template_release.x86_64.so"
+ios.release = "res://addons/certael/bin/libcertael.ios.template_release.xcframework"
+ios.debug = "res://addons/certael/bin/libcertael.ios.template_release.xcframework"
 
 [dependencies]
 windows.x86_64 = { "res://addons/certael/bin/certael_c_api.dll": "" }

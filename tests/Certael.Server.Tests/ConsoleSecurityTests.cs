@@ -13,6 +13,17 @@ namespace Certael.Server.Tests;
 public sealed class ConsoleSecurityTests
 {
     [Fact]
+    public void ConsoleForwardsOnlyBoundedLocalDestinations()
+    {
+        Assert.Equal("/v1/cases", consolebff::ConsoleDestination.CoreRoute("/bff/api/cases/"));
+        Assert.Equal("/v1/admin/a%2Bb", consolebff::ConsoleDestination.CoreRoute("/bff/api/admin/a+b"));
+        Assert.Null(consolebff::ConsoleDestination.CoreRoute("/bff/api/admin/.."));
+        Assert.Null(consolebff::ConsoleDestination.CoreRoute("/bff/api/admin/%2F"));
+        Assert.Equal("/", consolebff::ConsoleDestination.LocalReturn("/\\example.test"));
+        Assert.Equal("/audit?x=1", consolebff::ConsoleDestination.LocalReturn("/audit?x=1"));
+    }
+
+    [Fact]
     public async Task DelegatedTokenCacheCoalescesAndRefreshesNearExpiry()
     {
         var cache = new DelegatedCoreTokenCache();

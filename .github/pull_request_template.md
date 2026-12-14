@@ -6,6 +6,13 @@ Describe the user-visible behavior and security boundary affected.
 
 List exact tests and platforms exercised.
 
+## Upgrade evidence
+
+For changes affecting 0.5.0-alpha.1, record the starting Core 0.4.0-alpha.4
+and optional Agent 0.4.0-alpha.1 versions, migrations from 025 through 028,
+a preserved record, a fresh session and the rollback outcome. Mark unrelated
+checks as skipped and explain why.
+
 ## Security checklist
 
 - [ ] No client-controlled value is treated as authoritative state.

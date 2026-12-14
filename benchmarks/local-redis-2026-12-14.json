@@ -1,0 +1,32 @@
+{
+  "recordedAt": "2026-12-14T02:16:32.797Z",
+  "cpu": "AMD EPYC",
+  "parallelism": 4,
+  "node": "v24.22.1",
+  "redisImage": "sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2",
+  "sessions": 100000,
+  "rounds": 3,
+  "batch": 256,
+  "measurements": [
+    {
+      "step": 1,
+      "keys": 100000,
+      "seconds": 1.250137102,
+      "admissionsPerSecond": 79991
+    },
+    {
+      "step": 2,
+      "keys": 100000,
+      "seconds": 1.243522018,
+      "admissionsPerSecond": 80417
+    },
+    {
+      "step": 3,
+      "keys": 100000,
+      "seconds": 1.142880095,
+      "admissionsPerSecond": 87498
+    }
+  ],
+  "accepted": 300000,
+  "scope": "Single-node TypeScript SDK to Redis with synthetic verified digests. Excludes network clients, signature verification, API, durable recording, failover and soak."
+}

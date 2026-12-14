@@ -1,5 +1,11 @@
 # Certael Agent integration
 
+[Upgrade Core 0.4.0-alpha.4](platform-upgrade.md) and Agent 0.4.0-alpha.1
+to 0.5.0-alpha.1. Preserve installation trust and registrations separately.
+Check `active.version` and the previous slot using the Agent package's
+`docs/INSTALLING.md` and `docs/UPDATES.md`. The API needs migration 028 even
+when Agent is disabled. Keep hybrid grants optional until every reader is updated.
+
 Certael Agent is an optional, separately released user-mode companion application. Its source and release lifecycle live in `violetweather/Certael-Agent`; implementation files must not be copied into this Core repository.
 
 Core owns the authoritative side of the contract:
@@ -89,12 +95,12 @@ override its requirement mode, timing, minimum Agent version, tenant, game, or
 environment.
 
 The launch build must exist in the tenant/game/environment Agent build registry
-with a signed whole-build manifest. Generate the bounded registration request:
+with a signed whole-build manifest. Set `BUILD_EXPIRES_UTC` to the approved future UTC timestamp and replace the example tenant, game, environment, build ID and both SDK versions with actual values. Generate the bounded registration request from the final export.
 
 ```bash
 dotnet run --project cli/Certael.Cli -- agent-build request \
-  ./export tenant game production BUILD_ID godot 0.3.0-alpha.2 \
-  0.3.0-alpha.2 2027-01-01T00:00:00Z release \
+  ./export tenant game staging BUILD_ID godot 0.5.0-alpha.1 \
+  0.5.0-alpha.1 "$BUILD_EXPIRES_UTC" release \
   agent-build-request.json
 ```
 

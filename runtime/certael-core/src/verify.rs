@@ -19,6 +19,34 @@ pub struct VerifiedAction {
 /// Strictly decodes a canonical envelope and verifies its session binding and proof.
 /// Replay, rate, trusted-state rules, and mutation remain server responsibilities.
 pub fn verify_action(input: &[u8], session: &VerifiedSession<'_>) -> Result<VerifiedAction> {
+    let envelope = decode_for_session(input, session)?;
+    let key = VerifyingKey::from_bytes(session.ephemeral_public_key)
+        .map_err(|_| CertaelError::Cryptography)?;
+    verify_decoded(envelope, &key)
+}
+
+/// Reuses only a decoded public key and an immutable binding. Resolve the active
+/// session, expiration and revocation before every use. Drop on any binding change.
+pub struct PreparedSession<'a> {
+    binding: VerifiedSession<'a>,
+    key: VerifyingKey,
+}
+
+impl<'a> VerifiedSession<'a> {
+    pub fn prepare(self) -> Result<PreparedSession<'a>> {
+        let key = VerifyingKey::from_bytes(self.ephemeral_public_key)
+            .map_err(|_| CertaelError::Cryptography)?;
+        Ok(PreparedSession { binding: self, key })
+    }
+}
+
+impl PreparedSession<'_> {
+    pub fn verify(&self, input: &[u8]) -> Result<VerifiedAction> {
+        verify_decoded(decode_for_session(input, &self.binding)?, &self.key)
+    }
+}
+
+fn decode_for_session(input: &[u8], session: &VerifiedSession<'_>) -> Result<ActionEnvelope> {
     let envelope = ActionEnvelope::decode(input)?;
     if envelope.session_id != session.session_id
         || &envelope.session_binding_digest != session.binding_digest
@@ -27,8 +55,10 @@ pub fn verify_action(input: &[u8], session: &VerifiedSession<'_>) -> Result<Veri
     {
         return Err(CertaelError::InvalidEnvelope);
     }
-    let key = VerifyingKey::from_bytes(session.ephemeral_public_key)
-        .map_err(|_| CertaelError::Cryptography)?;
+    Ok(envelope)
+}
+
+fn verify_decoded(envelope: ActionEnvelope, key: &VerifyingKey) -> Result<VerifiedAction> {
     let signature = Signature::from_slice(&envelope.possession_proof)
         .map_err(|_| CertaelError::Cryptography)?;
     let signed = envelope.signed_bytes()?;

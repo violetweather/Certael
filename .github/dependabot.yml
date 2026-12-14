@@ -15,3 +15,40 @@ updates:
     schedule: { interval: weekly }
     groups:
       workflow-actions: { patterns: ["*"] }
+  # The console and the TypeScript SDK use pnpm lockfiles.
+  - package-ecosystem: npm
+    directories: [/console, /server-sdk/typescript]
+    schedule: { interval: weekly }
+    groups:
+      npm-dependencies: { patterns: ["*"] }
+  # Base images are pinned by digest, so they only move through these updates.
+  - package-ecosystem: docker
+    directories:
+      - /backend/Certael.Api
+      - /backend/Certael.AnalyticsWorker
+      - /backend/Certael.Console.Bff
+      - /backend/Certael.Coordinator
+      - /backend/Certael.EventWorker
+    schedule: { interval: weekly }
+    groups:
+      container-base-images: { patterns: ["*"] }
+  - package-ecosystem: docker-compose
+    directory: /deploy/compose
+    schedule: { interval: weekly }
+    groups:
+      compose-images: { patterns: ["*"] }
+  - package-ecosystem: gomod
+    directory: /server-sdk/go
+    schedule: { interval: weekly }
+  - package-ecosystem: maven
+    directory: /server-sdk/java
+    schedule: { interval: weekly }
+  - package-ecosystem: pip
+    directory: /server-sdk/python
+    schedule: { interval: weekly }
+  - package-ecosystem: terraform
+    directories:
+      - /deploy/terraform/modules/aws-data
+      - /deploy/terraform/modules/certael-helm
+      - /deploy/terraform/examples/aws-eks
+    schedule: { interval: weekly }

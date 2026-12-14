@@ -12,5 +12,6 @@
     <Compile Include="CertaelAgentNative.cs" />
     <Compile Include="CertaelClient.cs" />
     <Compile Include="CertaelAgentConnection.cs" />
+    <Compile Include="CertaelServer.cs" />
   </ItemGroup>
 </Project>

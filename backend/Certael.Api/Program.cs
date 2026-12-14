@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Security.Cryptography;
 using System.Security.Claims;
 using Certael.Server.Sessions;
@@ -41,6 +42,9 @@ if (builder.Environment.IsDevelopment() && OperatingSystem.IsWindows())
 }
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks();
+// Enums travel as names (for example "InReview"); integer input stays accepted.
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 bool exportOtlp = !string.IsNullOrWhiteSpace(
     builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
 builder.Services.AddOpenTelemetry()
@@ -75,9 +79,37 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
 });
 builder.Services.AddAuthorization();
+// 0 (the default) turns a bucket off, so upgrading never adds a limit that a busy
+// tenant did not size. The per-route policies below always apply.
+int tenantPermitsPerMinute = PermitsPerMinute(builder.Configuration,
+    "RateLimiting:TenantPermitsPerMinute");
+int identityPermitsPerMinute = PermitsPerMinute(builder.Configuration,
+    "RateLimiting:IdentityPermitsPerMinute");
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // When enabled, authenticated callers share one bucket per tenant and one per
+    // workload identity. Anonymous routes keep their own limits.
+    if (tenantPermitsPerMinute > 0 || identityPermitsPerMinute > 0)
+        options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+            PartitionedRateLimiter.Create<HttpContext, string>(http =>
+                tenantPermitsPerMinute > 0
+                && http.User.FindFirstValue("tenant_id") is { Length: > 0 } tenant
+                    ? RateLimitPartition.GetTokenBucketLimiter("tenant|" + tenant,
+                        _ => TokenBucket(tenantPermitsPerMinute))
+                    : RateLimitPartition.GetNoLimiter("unlimited")),
+            PartitionedRateLimiter.Create<HttpContext, string>(http =>
+                identityPermitsPerMinute > 0
+                && http.User.FindFirstValue("sub") is { Length: > 0 } subject
+                    ? RateLimitPartition.GetTokenBucketLimiter(
+                        $"identity|{http.User.FindFirstValue("tenant_id")}|{subject}",
+                        _ => TokenBucket(identityPermitsPerMinute))
+                    : RateLimitPartition.GetNoLimiter("unlimited")));
+    options.OnRejected = (context, _) =>
+    {
+        context.HttpContext.Response.Headers.RetryAfter = "60";
+        return ValueTask.CompletedTask;
+    };
     options.AddPolicy("session-redemption", http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions
@@ -127,6 +159,7 @@ builder.Services.AddSingleton<ISignedConfigurationVerifier>(service =>
     LoadSignedConfigurationVerifier(builder.Configuration, builder.Environment,
         service.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton<EconomyProfileTrust>();
+builder.Services.AddOpenApi("v1");
 
 WebApplication app = builder.Build();
 app.UseExceptionHandler();
@@ -143,6 +176,8 @@ app.Use(async (context, next) =>
 });
 
 app.MapHealthChecks("/healthz");
+if (builder.Configuration.GetValue("OpenApi:Enabled", builder.Environment.IsDevelopment()))
+    app.MapOpenApi("/openapi/{documentName}.json");
 app.MapGet("/livez", () => Results.Ok(new { status = "live" }));
 app.MapGet("/readyz", async (IServiceProvider services, CancellationToken cancellationToken) =>
 {
@@ -181,6 +216,9 @@ if (app.Services.GetService<PostgresEconomyStore>() is not null)
     app.MapEconomyEndpoints();
 if (app.Services.GetService<PostgresRelationshipStore>() is not null)
     app.MapRelationshipEndpoints();
+app.MapOperatorEndpoints();
+app.MapTenancyEndpoints(builder.Configuration);
+app.MapPlayerReportEndpoints(builder.Configuration);
 app.MapPost("/v1/admin/compatibility/check", (CompatibilityCheckRequest request,
     HttpContext http, CompatibilityAdmissionGate compatibility) =>
 {
@@ -349,11 +387,13 @@ app.MapGet("/v1/audit", async (string tenantId, string environmentId, int? maxim
     return Results.Ok(await audit.RecentAsync(tenantId, environmentId,
         Math.Clamp(maximum ?? 100, 1, 1000), cancellationToken));
 }).RequireAuthorization().RequireRateLimiting("administration");
-app.MapPost("/v1/sessions/tickets", (
+bool enforceTenancyRegistry = builder.Configuration.GetValue("Tenancy:EnforceRegistry", false);
+app.MapPost("/v1/sessions/tickets", async (
     IssueTicketRequest request,
     BootstrapTicketSigner signer,
     TimeProvider clock,
-    HttpContext http) =>
+    HttpContext http,
+    CancellationToken cancellationToken) =>
 {
     if (request.EphemeralPublicKey is null)
         return Results.BadRequest(new { error = "INVALID_TICKET_REQUEST" });
@@ -362,6 +402,18 @@ app.MapPost("/v1/sessions/tickets", (
         request.TenantId, request.EnvironmentId);
     if (identity == ServiceIdentityDecision.Unauthenticated) return Results.Unauthorized();
     if (identity == ServiceIdentityDecision.Forbidden) return Results.Forbid();
+    if (enforceTenancyRegistry)
+    {
+        PostgresTenancyStore? registry = http.RequestServices.GetService<PostgresTenancyStore>();
+        if (registry is null || !await registry.IsGameEnvironmentEnabledAsync(request.TenantId,
+            request.GameId, request.EnvironmentId, cancellationToken))
+        {
+            CertaelTelemetry.RecordSession("issue", "unregistered", request.TenantId,
+                request.EnvironmentId);
+            return Results.Json(new { error = "GAME_ENVIRONMENT_NOT_REGISTERED" },
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+    }
     DateTimeOffset now = clock.GetUtcNow();
     var claims = new BootstrapTicketClaims(
         ticketIssuer, ticketAudience, Guid.NewGuid(),
@@ -588,6 +640,9 @@ app.MapPost("/v1/admin/privacy/delete-player", async (PlayerDeletionRequest requ
         cancellationToken);
     PlayerCaseRedactionResult cases = await privacy.PseudonymizeCasesAsync(
         request.TenantId, request.EnvironmentId, request.PlayerSubject, cancellationToken);
+    int playerReportsDeleted = http.RequestServices.GetService<PostgresPlayerReportStore>()
+        is { } playerReports ? await playerReports.DeletePlayerAsync(request.TenantId,
+            request.EnvironmentId, request.PlayerSubject, cancellationToken) : 0;
     DateTimeOffset now = clock.GetUtcNow();
     string operatorSubject = http.User.FindFirstValue("sub") ?? "unknown";
     string pseudonymousResource = Convert.ToHexString(SHA256.HashData(
@@ -606,7 +661,8 @@ app.MapPost("/v1/admin/privacy/delete-player", async (PlayerDeletionRequest requ
         rawAgentReportsDeleted = agent.RawReportsDeleted,
         derivedEvidenceDeleted = true,
         casesPseudonymized = cases.CasesPseudonymized,
-        coreSessionsDeleted = cases.CoreSessionsDeleted
+        coreSessionsDeleted = cases.CoreSessionsDeleted,
+        playerReportsDeleted
     });
 }).RequireAuthorization().RequireRateLimiting("administration");
 
@@ -967,37 +1023,65 @@ static BootstrapSigningKeyRing LoadSigningKeyRing(
                 var material = ECDsa.Create();
                 try { material.ImportFromPem(File.ReadAllText(pemPath)); }
                 catch { material.Dispose(); throw; }
+                MLDsa? postQuantum;
+                try { postQuantum = LoadPostQuantumKey(item["PostQuantumPemPath"]); }
+                catch { material.Dispose(); throw; }
                 keys.Add(new BootstrapSigningKey(configuredId, material, notBefore, notAfter,
                     item.GetValue("Revoked", false), item["Usage"] ?? "ticket-signing",
-                    item["TenantId"] ?? "*", item["EnvironmentId"] ?? "*"));
+                    item["TenantId"] ?? "*", item["EnvironmentId"] ?? "*", postQuantum));
             }
+            RequirePostQuantumTicketKeys(configuration, keys);
             return new BootstrapSigningKeyRing(keys, keyId);
         }
         catch
         {
             foreach (ECDsa material in keys.Select(value => value.Key)) material.Dispose();
+            foreach (MLDsa material in keys.Select(value => value.PostQuantumKey).OfType<MLDsa>())
+                material.Dispose();
             throw;
         }
     }
     string? path = configuration["Signing:PrivateKeyPemPath"];
     ECDsa key;
+    MLDsa? postQuantumKey;
     if (string.IsNullOrWhiteSpace(path))
     {
         if (!environment.IsDevelopment())
             throw new InvalidOperationException("Signing:PrivateKeyPemPath is required outside Development.");
         key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        // Development exercises hybrid tickets whenever the platform implements ML-DSA.
+        postQuantumKey = HybridSignature.IsSupported
+            ? MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65) : null;
     }
     else
     {
         key = ECDsa.Create();
-        try { key.ImportFromPem(File.ReadAllText(path)); }
+        try
+        {
+            key.ImportFromPem(File.ReadAllText(path));
+            postQuantumKey = LoadPostQuantumKey(configuration["Signing:PostQuantumPrivateKeyPemPath"]);
+        }
         catch { key.Dispose(); throw; }
     }
-    return new BootstrapSigningKeyRing([
-        new BootstrapSigningKey(keyId, key, DateTimeOffset.MinValue, DateTimeOffset.MaxValue,
-            TenantId: configuration["Signing:TenantId"] ?? "*",
-            EnvironmentId: configuration["Signing:EnvironmentId"] ?? "*")
-    ], keyId);
+    var single = new BootstrapSigningKey(keyId, key, DateTimeOffset.MinValue, DateTimeOffset.MaxValue,
+        TenantId: configuration["Signing:TenantId"] ?? "*",
+        EnvironmentId: configuration["Signing:EnvironmentId"] ?? "*",
+        PostQuantumKey: postQuantumKey);
+    try { RequirePostQuantumTicketKeys(configuration, [single]); }
+    catch { key.Dispose(); postQuantumKey?.Dispose(); throw; }
+    return new BootstrapSigningKeyRing([single], keyId);
+}
+
+static MLDsa? LoadPostQuantumKey(string? pemPath) => HybridSignature.LoadKeyFile(pemPath);
+
+// Signing:RequirePostQuantum makes startup fail unless every usable ticket key is hybrid.
+static void RequirePostQuantumTicketKeys(IConfiguration configuration,
+    IReadOnlyCollection<BootstrapSigningKey> keys)
+{
+    if (configuration.GetValue("Signing:RequirePostQuantum", false)
+        && keys.Any(key => !key.Revoked && key.PostQuantumKey is null))
+        throw new InvalidOperationException(
+            "Signing:RequirePostQuantum is set, but a ticket signing key has no PostQuantumPemPath.");
 }
 
 static AgentGrantSigner LoadAgentGrantSigner(IConfiguration configuration,
@@ -1006,6 +1090,11 @@ static AgentGrantSigner LoadAgentGrantSigner(IConfiguration configuration,
     string keyId = RequiredSetting(configuration, environment,
         "Agent:SigningKeyId", "development-agent-key");
     string? path = configuration["Agent:SigningPrivateKeyPath"];
+    string? pqPath = configuration["Agent:PostQuantumPrivateKeyPath"];
+    bool requireHybrid = configuration.GetValue<bool>("Agent:RequireHybridGrants");
+    if ((requireHybrid || !string.IsNullOrWhiteSpace(pqPath))
+        && (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(pqPath)))
+        throw new InvalidOperationException("Hybrid Agent grants need both private key paths.");
     if (string.IsNullOrWhiteSpace(path))
     {
         if (!environment.IsDevelopment())
@@ -1016,8 +1105,11 @@ static AgentGrantSigner LoadAgentGrantSigner(IConfiguration configuration,
     byte[] material = File.ReadAllBytes(path);
     try
     {
-        return new AgentGrantSigner(Key.Import(SignatureAlgorithm.Ed25519, material,
-            KeyBlobFormat.RawPrivateKey), keyId);
+        Key ed = Key.Import(SignatureAlgorithm.Ed25519, material, KeyBlobFormat.RawPrivateKey);
+        if (string.IsNullOrWhiteSpace(pqPath)) return new AgentGrantSigner(ed, keyId);
+        var pq = LoadPostQuantumKey(pqPath)
+            ?? throw new InvalidOperationException("Missing Agent ML-DSA key.");
+        return new AgentGrantSigner(new HybridAgentGrantSigningProvider(ed, pq, keyId));
     }
     finally { CryptographicOperations.ZeroMemory(material); }
 }
@@ -1031,6 +1123,8 @@ static ISignedConfigurationVerifier LoadSignedConfigurationVerifier(
         throw new InvalidOperationException(
             "At least one ConfigurationSigning:TrustedKeys entry is required outside Development.");
     var keys = new Dictionary<string, ECDsa>(StringComparer.Ordinal);
+    // A key id with PostQuantumPublicKeyPemPath accepts only hybrid ECDSA + ML-DSA signatures.
+    var postQuantumKeys = new Dictionary<string, MLDsa>(StringComparer.Ordinal);
     try
     {
         foreach (IConfigurationSection item in configured)
@@ -1045,14 +1139,22 @@ static ISignedConfigurationVerifier LoadSignedConfigurationVerifier(
             try { key.ImportFromPem(File.ReadAllText(path)); }
             catch { key.Dispose(); throw; }
             keys.Add(keyId, key);
+            if (LoadPostQuantumKey(item["PostQuantumPublicKeyPemPath"]) is { } postQuantum)
+                postQuantumKeys.Add(keyId, postQuantum);
         }
-        return new SignedConfigurationVerifier(new RulePackVerifier(keys),
-            new ProtectionProfileVerifier(keys), new WasmRuleProfileVerifier(keys, clock),
-            new PlatformProofPolicyVerifier(keys, clock));
+        if (configuration.GetValue("ConfigurationSigning:RequirePostQuantum", false)
+            && keys.Keys.Any(keyId => !postQuantumKeys.ContainsKey(keyId)))
+            throw new InvalidOperationException(
+                "ConfigurationSigning:RequirePostQuantum is set, but a trusted key has no PostQuantumPublicKeyPemPath.");
+        return new SignedConfigurationVerifier(new RulePackVerifier(keys, postQuantumKeys),
+            new ProtectionProfileVerifier(keys, postQuantumKeys),
+            new WasmRuleProfileVerifier(keys, clock, postQuantumKeys),
+            new PlatformProofPolicyVerifier(keys, clock, postQuantumKeys));
     }
     catch
     {
         foreach (ECDsa key in keys.Values) key.Dispose();
+        foreach (MLDsa key in postQuantumKeys.Values) key.Dispose();
         throw;
     }
 }
@@ -1325,6 +1427,18 @@ static CertaelProduct AdapterProduct(string value) => value.ToLowerInvariant() s
     _ => throw new ArgumentException("Engine adapter is unsupported.")
 };
 
+static int PermitsPerMinute(IConfiguration configuration, string key) =>
+    Math.Clamp(configuration.GetValue(key, 0), 0, 1_000_000);
+
+static TokenBucketRateLimiterOptions TokenBucket(int permitsPerMinute) => new()
+{
+    TokenLimit = permitsPerMinute,
+    TokensPerPeriod = permitsPerMinute,
+    ReplenishmentPeriod = TimeSpan.FromMinutes(1),
+    QueueLimit = 0,
+    AutoReplenishment = true
+};
+
 static bool ValidReason(string value) => !string.IsNullOrWhiteSpace(value)
     && value.Length <= 512 && !value.Any(char.IsControl);
 
@@ -1376,6 +1490,12 @@ static void ConfigurePersistence(WebApplicationBuilder builder)
         builder.Services.AddSingleton<PostgresSignedConfigurationStore>();
         builder.Services.AddSingleton<ISignedConfigurationAdministration>(service =>
             service.GetRequiredService<PostgresSignedConfigurationStore>());
+        builder.Services.AddSingleton<PostgresOperatorReadStore>();
+        builder.Services.AddSingleton<PostgresTenancyStore>();
+        builder.Services.AddSingleton<PostgresNotificationStore>();
+        builder.Services.AddSingleton(service => new PostgresPlayerReportStore(
+            service.GetRequiredService<NpgsqlDataSource>(), TimeSpan.FromDays(Math.Clamp(
+                builder.Configuration.GetValue("PlayerReports:RetentionDays", 30), 1, 180))));
         return;
     }
     if (!builder.Environment.IsDevelopment())
@@ -1650,7 +1770,7 @@ file sealed record AgentBuildConfiguration(
 
 file static class CertaelRelease
 {
-    public const string ProductVersion = "0.4.0-alpha.4";
+    public const string ProductVersion = "0.5.0-alpha.1";
     public const uint ActionProtocolVersion = 1;
 }
 

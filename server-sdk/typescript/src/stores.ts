@@ -1,4 +1,4 @@
-import type { ActionOutcome, AdmissionStore, AuthoritativeTransaction,
+import type { ActionOutcome, AdmissionChain, AdmissionStore, AuthoritativeTransaction,
   AuthoritativeTransactionFactory, SessionBinding, SessionStore } from "./index.js";
 import { sessionBindingDigest } from "./native.js";
 
@@ -95,17 +95,21 @@ local ttl = tonumber(ARGV[3])
 local maximum = tonumber(ARGV[4])
 if redis.call('HEXISTS', key, action) == 1 then return 2 end
 local previous = redis.call('HGET', key, 'sequence')
-local function less_or_equal(left, right)
-  left = string.gsub(left, '^0+', '')
-  right = string.gsub(right, '^0+', '')
-  if left == '' then left = '0' end
-  if right == '' then right = '0' end
-  if string.len(left) ~= string.len(right) then return string.len(left) < string.len(right) end
-  return left <= right
+local digest = redis.call('HGET', key, 'digest')
+-- Compare decimal strings. Redis Lua numbers lose precision above 2^53.
+if ARGV[7] then
+  if previous then
+    if previous ~= ARGV[5] or digest ~= ARGV[6] then return 3 end
+  elseif ARGV[5] ~= '' or digest then
+    return 3
+  end
+elseif digest or (previous and previous ~= ARGV[5]) then
+  return 3
 end
-if previous and less_or_equal(sequence, previous) then return 3 end
-if redis.call('HLEN', key) >= maximum + 1 then return 4 end
+local metadata = digest and 2 or (previous and 1 or 0)
+if redis.call('HLEN', key) >= maximum + metadata then return 4 end
 redis.call('HSET', key, 'sequence', sequence, action, '1')
+if ARGV[7] then redis.call('HSET', key, 'digest', ARGV[7]) end
 redis.call('EXPIRE', key, ttl)
 return 1`;
 
@@ -122,16 +126,28 @@ export class RedisAdmissionStore implements AdmissionStore {
   }
 
   async reserve(sessionId: string, actionId: string, sequence: bigint,
-    signal?: AbortSignal): Promise<"reserved" | "duplicate" | "replay"> {
+    signal?: AbortSignal, chain?: AdmissionChain): Promise<"reserved" | "duplicate" | "replay"> {
     validateIdentifier(sessionId, "session ID");
     validateUuid(actionId, "action ID");
     if (sequence < 0n || sequence > 18_446_744_073_709_551_615n)
       throw new Error("Certael action sequence is outside unsigned 64-bit range");
     signal?.throwIfAborted();
+    const predecessor = (sequence - 1n).toString();
+    const comparison = [predecessor];
+    if (chain) {
+      if (chain.initialSequence < 0n || sequence < chain.initialSequence
+          || !/^[0-9a-f]{64}$/.test(chain.previousDigest) || !/^[0-9a-f]{64}$/.test(chain.signedDigest))
+        throw new Error("Invalid Certael admission chain");
+      if (sequence === chain.initialSequence) {
+        if (chain.previousDigest !== "0".repeat(64)) return "replay";
+        comparison[0] = "";
+      }
+      comparison.push(chain.previousDigest, chain.signedDigest);
+    }
     const result = await this.client.eval(ADMISSION_SCRIPT, {
       keys: [`${this.keyPrefix}:{${sessionId}}`],
       arguments: [actionId, sequence.toString(), this.ttlSeconds.toString(),
-        this.maximumActions.toString()],
+        this.maximumActions.toString(), ...comparison],
     });
     signal?.throwIfAborted();
     if (result === 1 || result === "1") return "reserved";

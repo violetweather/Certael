@@ -12,4 +12,4 @@ mod verify;
 pub use action::{ActionEnvelope, ActionSequencer};
 pub use error::{CertaelError, Result};
 pub use session::{EphemeralIdentity, SessionBinding, SessionState};
-pub use verify::{verify_action, VerifiedAction, VerifiedSession};
+pub use verify::{verify_action, PreparedSession, VerifiedAction, VerifiedSession};

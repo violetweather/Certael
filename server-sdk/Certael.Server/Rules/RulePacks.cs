@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -41,7 +42,8 @@ public sealed record SignedRulePack(
     byte[] Signature,
     string SigningKeyId);
 
-public sealed class RulePackCompiler(ECDsa signingKey, string signingKeyId)
+/// <remarks>When set, packs carry a hybrid ECDSA + ML-DSA signature.</remarks>
+public sealed class RulePackCompiler(ECDsa signingKey, string signingKeyId, MLDsa? postQuantumKey = null)
 {
     private static readonly Regex Identifier = new(
         "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
@@ -53,7 +55,7 @@ public sealed class RulePackCompiler(ECDsa signingKey, string signingKeyId)
         Validate(document);
         byte[] canonical = RulePackCanonicalCodec.Serialize(document);
         byte[] digest = SHA256.HashData(canonical);
-        byte[] signature = signingKey.SignHash(digest);
+        byte[] signature = HybridSignature.SignDigest(signingKey, postQuantumKey, digest);
         return new SignedRulePack(document, canonical, digest, signature, signingKeyId);
     }
 
@@ -139,7 +141,9 @@ public sealed class RulePackCompiler(ECDsa signingKey, string signingKeyId)
     }
 }
 
-public sealed class RulePackVerifier(IReadOnlyDictionary<string, ECDsa> trustedKeys)
+/// <remarks>Key ids listed here accept only hybrid signatures.</remarks>
+public sealed class RulePackVerifier(IReadOnlyDictionary<string, ECDsa> trustedKeys,
+    IReadOnlyDictionary<string, MLDsa>? postQuantumKeys = null)
 {
     public bool Verify(SignedRulePack pack)
     {
@@ -150,7 +154,9 @@ public sealed class RulePackVerifier(IReadOnlyDictionary<string, ECDsa> trustedK
         byte[] digest = SHA256.HashData(canonical);
         return CryptographicOperations.FixedTimeEquals(canonical, pack.CanonicalDocument)
             && CryptographicOperations.FixedTimeEquals(digest, pack.Digest)
-            && key.VerifyHash(digest, pack.Signature);
+            && pack.Signature is { Length: >= 64 and <= HybridSignature.MaximumLength }
+            && HybridSignature.VerifyDigest(key,
+                HybridSignature.PostQuantumKey(postQuantumKeys, pack.SigningKeyId), digest, pack.Signature);
     }
 }
 

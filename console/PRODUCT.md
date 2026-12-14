@@ -39,3 +39,7 @@ Do not resemble a neon “SOC wall,” an alarm-heavy red dashboard, a marketing
 ## Accessibility & Inclusion
 
 Meet WCAG 2.2 AA. All investigation and case workflows must be operable by keyboard alone, preserve visible focus, support zoomed text and narrow viewports, and never communicate severity or state by color alone. Reduced motion and high-contrast user preferences must be respected.
+
+## Upgrade checks
+
+After [upgrading to 0.5.0-alpha.1](../docs/platform-upgrade.md), an operator should be able to revisit an existing case, step through retained events and distinguish an unavailable file check from a confirmed change.

@@ -110,7 +110,7 @@ public sealed class PostgresAgentSessionStore : IAgentSessionStore
     {
         const string sql = """
             SELECT agent_session_id, environment_id, authoritative_server_id, expires_at,
-              last_report_at, revoked_at
+              last_report_at, revoked_at, content_status
             FROM certael_agent_sessions WHERE tenant_id=$1 AND agent_session_id=$2
             """;
         await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken);
@@ -124,7 +124,8 @@ public sealed class PostgresAgentSessionStore : IAgentSessionStore
         var result = new AgentStoredHealth(reader.GetString(0), reader.GetString(1),
             reader.GetString(2), reader.GetFieldValue<DateTimeOffset>(3),
             reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4),
-            reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5));
+            reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5))
+        { ContentStatus = reader.IsDBNull(6) ? null : reader.GetString(6) };
         await reader.DisposeAsync();
         await transaction.CommitAsync(cancellationToken);
         return result;
@@ -153,6 +154,7 @@ public sealed class PostgresAgentSessionStore : IAgentSessionStore
         const string advance = """
             UPDATE certael_agent_sessions
             SET last_sequence=$3, last_report_digest=$4, last_report_at=$5,
+                content_status=CASE WHEN content_status='changed' THEN content_status ELSE NULLIF($8, '') END,
                 challenge=NULL, challenge_expires_at=NULL
             WHERE tenant_id=$1 AND agent_session_id=$2 AND revoked_at IS NULL
               AND expires_at > $5 AND last_sequence=$3-1
@@ -183,6 +185,7 @@ public sealed class PostgresAgentSessionStore : IAgentSessionStore
             command.Parameters.AddWithValue(acceptedAt);
             command.Parameters.AddWithValue(report.PreviousReportDigest);
             command.Parameters.AddWithValue(report.ChallengeNonce);
+            command.Parameters.AddWithValue(AgentContentHealth.Read(report) ?? "");
             if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
             { await transaction.RollbackAsync(cancellationToken); return false; }
         }

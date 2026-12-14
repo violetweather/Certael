@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text;
@@ -20,6 +21,7 @@ public sealed class RelationshipAnalysisService : IDisposable
     private readonly int _maximumEvents;
     private readonly int _maximumFindings;
     private readonly Dictionary<string, ECDsa> _keys = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MLDsa> _postQuantumKeys = new(StringComparer.Ordinal);
 
     public RelationshipAnalysisService(PostgresRelationshipStore store,
         IEvidenceStore evidence, ICaseStore cases, IOptions<AnalyticsWorkerOptions> options,
@@ -46,6 +48,9 @@ public sealed class RelationshipAnalysisService : IDisposable
                 { key.Dispose(); throw new InvalidOperationException(
                     "Relationship profile key must be a P-256 SPKI key."); }
                 _keys.Add(configured.KeyId, key);
+                if (!string.IsNullOrWhiteSpace(configured.PostQuantumPublicKeyBase64))
+                    _postQuantumKeys.Add(configured.KeyId, HybridSignature.ImportPublicKey(
+                        Convert.FromBase64String(configured.PostQuantumPublicKeyBase64)));
             }
             catch (Exception exception) when (exception is FormatException
                 or CryptographicException)
@@ -68,7 +73,7 @@ public sealed class RelationshipAnalysisService : IDisposable
             try
             {
                 profile = RelationshipProtectionProfileSigner.Verify(signed, _keys,
-                    latest.OccurredAt);
+                    latest.OccurredAt, _postQuantumKeys);
                 if (profile.TenantId != latest.TenantId || profile.GameId != latest.GameId
                     || profile.EnvironmentId != latest.EnvironmentId)
                     throw new EconomyEventException(
@@ -107,16 +112,21 @@ public sealed class RelationshipAnalysisService : IDisposable
                     latest.EnvironmentId, findings.Select(finding =>
                         new PersistedRelationshipFinding(profile.ProfileId, profile.Version,
                             deployment.Stage, finding)), cancellationToken);
+                AnalyticsWorkerTelemetry.RecordFindings("relationship", latest.TenantId,
+                    deployment.Stage.ToString(), findings.Length);
                 EvidenceBundle bundle = BuildBundle(profile, signed.Digest, deployment.Stage,
                     latest, findings);
                 await _evidence.SaveAsync(bundle, cancellationToken);
                 if (deployment.Stage != EconomyProfileStage.Shadow
                     && profile.Recommendation is not (VerdictRecommendation.Allow
                         or VerdictRecommendation.Observe))
+                {
                     await _cases.OpenOrUpdateAsync(bundle,
                         $"Relationship review: {findings[0].RuleId}",
                         $"Signed relationship profile produced {findings.Length} explainable finding(s).",
                         "certael-analytics-worker", TimeSpan.FromHours(24), cancellationToken);
+                    AnalyticsWorkerTelemetry.RecordCaseEscalation("relationship", latest.TenantId);
+                }
             }
             catch (EconomyEventException exception)
             {
@@ -204,5 +214,7 @@ public sealed class RelationshipAnalysisService : IDisposable
     {
         foreach (ECDsa key in _keys.Values) key.Dispose();
         _keys.Clear();
+        foreach (MLDsa key in _postQuantumKeys.Values) key.Dispose();
+        _postQuantumKeys.Clear();
     }
 }

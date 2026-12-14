@@ -14,7 +14,10 @@ public sealed record SignedSuiteManifest(
 
 public sealed record SuiteVerificationKey(
     string KeyId, byte[] PublicKey, DateTimeOffset NotBefore,
-    DateTimeOffset NotAfter, bool Revoked = false);
+    DateTimeOffset NotAfter, bool Revoked = false)
+{
+    public byte[]? MlDsa65PublicKey { get; init; }
+}
 
 public sealed class SuiteVerificationKeyRing(IEnumerable<SuiteVerificationKey> keys)
 {
@@ -24,7 +27,7 @@ public sealed class SuiteVerificationKeyRing(IEnumerable<SuiteVerificationKey> k
     public SuiteVerificationKey Active(string keyId, DateTimeOffset now)
     {
         if (!values.TryGetValue(keyId, out SuiteVerificationKey? key) || key.Revoked
-            || now < key.NotBefore || now > key.NotAfter || key.PublicKey.Length != 32)
+            || now < key.NotBefore || now >= key.NotAfter || key.PublicKey.Length != 32)
             throw new CryptographicException("Suite signing key is unavailable, expired, or revoked.");
         return key;
     }
@@ -38,7 +41,12 @@ public sealed record SuiteTrustStoreKey(
     [property: JsonPropertyName("public_key_hex")] string PublicKeyHex,
     [property: JsonPropertyName("not_before_unix")] long NotBeforeUnix,
     [property: JsonPropertyName("not_after_unix")] long NotAfterUnix,
-    [property: JsonPropertyName("revoked")] bool Revoked);
+    [property: JsonPropertyName("revoked")] bool Revoked)
+{
+    [JsonPropertyName("ml_dsa_65_public_key_base64")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MlDsa65PublicKeyBase64 { get; init; }
+}
 
 public static class SuiteTrustStoreCodec
 {
@@ -70,16 +78,22 @@ public static class SuiteTrustStoreCodec
         foreach (SuiteTrustStoreKey key in source.Keys)
         {
             byte[] publicKey;
-            try { publicKey = Convert.FromHexString(key.PublicKeyHex); }
+            byte[]? pq = null;
+            try
+            {
+                publicKey = Convert.FromHexString(key.PublicKeyHex);
+                if (key.MlDsa65PublicKeyBase64 is not null)
+                    pq = Convert.FromBase64String(key.MlDsa65PublicKeyBase64);
+            }
             catch (FormatException exception)
             {
                 throw new ConfigurationException("Suite trust store public key is invalid.", exception);
             }
-            if (publicKey.Length != 32 || key.NotAfterUnix <= key.NotBeforeUnix)
+            if (publicKey.Length != 32 || pq is { Length: not 1952 } || key.NotAfterUnix <= key.NotBeforeUnix)
                 throw new ConfigurationException("Suite trust store key metadata is invalid.");
             keys.Add(new SuiteVerificationKey(key.KeyId, publicKey,
                 DateTimeOffset.FromUnixTimeSeconds(key.NotBeforeUnix),
-                DateTimeOffset.FromUnixTimeSeconds(key.NotAfterUnix), key.Revoked));
+                DateTimeOffset.FromUnixTimeSeconds(key.NotAfterUnix), key.Revoked) { MlDsa65PublicKey = pq });
         }
         return new SuiteVerificationKeyRing(keys);
     }
@@ -105,17 +119,33 @@ public static class SignedSuiteManifestCodec
     };
 
     public static SignedSuiteManifest Sign(ReadOnlySpan<byte> canonicalManifest,
-        Key privateKey, string keyId)
+        Key privateKey, string keyId) => Sign(canonicalManifest, privateKey, keyId, null);
+
+    public static SignedSuiteManifest Sign(ReadOnlySpan<byte> canonicalManifest,
+        Key privateKey, string keyId, MLDsa? mlDsa65)
     {
         if (canonicalManifest.Length is 0 or > 4 * 1024 * 1024)
             throw new ArgumentException("Suite manifest size is invalid.");
         ValidateKeyId(keyId);
-        byte[] signedBytes = Domain.Concat(canonicalManifest.ToArray()).ToArray();
+        if (mlDsa65 is not null && mlDsa65.Algorithm != MLDsaAlgorithm.MLDsa65)
+            throw new CryptographicException("Suite manifests require ML-DSA-65.");
+        uint version = mlDsa65 is null ? 1u : 2u;
+        byte[] signedBytes = Message(version, keyId, canonicalManifest);
         byte[] signature = SignatureAlgorithm.Ed25519.Sign(privateKey, signedBytes);
-        return new SignedSuiteManifest(1, keyId,
+        if (mlDsa65 is not null)
+            signature = [.. signature, .. mlDsa65.SignData(signedBytes)];
+        return new SignedSuiteManifest(version, keyId,
             Convert.ToBase64String(canonicalManifest),
             Convert.ToHexString(SHA256.HashData(canonicalManifest)).ToLowerInvariant(),
             Convert.ToBase64String(signature));
+    }
+
+    private static byte[] Message(uint version, string keyId, ReadOnlySpan<byte> manifest)
+    {
+        if (version == 1) return [.. Domain, .. manifest];
+        // Key IDs are restricted to printable identifiers without NUL.
+        return [.. "certael.suite-manifest.v2.ed25519.ml-dsa-65\0"u8,
+            .. System.Text.Encoding.ASCII.GetBytes(keyId), 0, .. manifest];
     }
 
     public static CertaelSuiteManifest Verify(ReadOnlySpan<byte> envelopeBytes,
@@ -126,7 +156,7 @@ public static class SignedSuiteManifestCodec
         SignedSuiteManifest envelope;
         try { envelope = JsonSerializer.Deserialize<SignedSuiteManifest>(envelopeBytes, Json)!; }
         catch (JsonException exception) { throw new CryptographicException("Signed suite manifest is malformed.", exception); }
-        if (envelope is null || envelope.SchemaVersion != 1) throw new CryptographicException("Signed suite manifest is unsupported.");
+        if (envelope is null || envelope.SchemaVersion is not (1 or 2)) throw new CryptographicException("Signed suite manifest is unsupported.");
         ValidateKeyId(envelope.KeyId);
         byte[] manifest;
         byte[] signature;
@@ -136,7 +166,7 @@ public static class SignedSuiteManifestCodec
             signature = Convert.FromBase64String(envelope.SignatureBase64);
         }
         catch (FormatException exception) { throw new CryptographicException("Signed suite manifest encoding is invalid.", exception); }
-        if (manifest.Length is 0 or > 4 * 1024 * 1024 || signature.Length != 64)
+        if (manifest.Length is 0 or > 4 * 1024 * 1024 || signature.Length != (envelope.SchemaVersion == 1 ? 64 : 64 + 3309))
             throw new CryptographicException("Signed suite manifest payload is invalid.");
         byte[] digest = SHA256.HashData(manifest);
         byte[] supplied;
@@ -147,9 +177,18 @@ public static class SignedSuiteManifestCodec
         SuiteVerificationKey verificationKey = keyRing.Active(envelope.KeyId, now);
         PublicKey publicKey = PublicKey.Import(SignatureAlgorithm.Ed25519,
             verificationKey.PublicKey, KeyBlobFormat.RawPublicKey);
-        byte[] signedBytes = Domain.Concat(manifest).ToArray();
-        if (!SignatureAlgorithm.Ed25519.Verify(publicKey, signedBytes, signature))
+        byte[] signedBytes = Message(envelope.SchemaVersion, envelope.KeyId, manifest);
+        if ((verificationKey.MlDsa65PublicKey is not null) != (envelope.SchemaVersion == 2)
+            || !SignatureAlgorithm.Ed25519.Verify(publicKey, signedBytes, signature.AsSpan(0, 64)))
             throw new CryptographicException("Suite manifest signature is invalid.");
+        if (verificationKey.MlDsa65PublicKey is { } raw)
+        {
+            if (!MLDsa.IsSupported || raw.Length != 1952)
+                throw new CryptographicException("Suite ML-DSA-65 key is invalid or unsupported.");
+            using MLDsa pq = MLDsa.ImportMLDsaPublicKey(MLDsaAlgorithm.MLDsa65, raw);
+            if (!pq.VerifyData(signedBytes, signature.AsSpan(64)))
+                throw new CryptographicException("Suite ML-DSA-65 signature is invalid.");
+        }
         CertaelSuiteManifest decoded = CertaelSuiteManifestCodec.Decode(manifest, now);
         byte[] canonical = CertaelSuiteManifestCodec.Encode(decoded, now);
         if (!CryptographicOperations.FixedTimeEquals(manifest, canonical))
