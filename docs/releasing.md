@@ -1,5 +1,7 @@
 # Release process
 
+Before tagging 0.5.0-alpha.1, reconcile the Agent probe pin in the workflow and compatibility metadata with a published, reviewed Agent revision. Verify the [direct upgrade](platform-upgrade.md) from Core 0.4.0-alpha.4 and Agent 0.4.0-alpha.1 to 0.5.0-alpha.1 and keep public links on confirmed assets until upload and verification finish.
+
 Certael remains pre-1.0. Version tags trigger clean native builds for Windows
 MSVC, Linux x64, and macOS arm64/x64; managed and TypeScript packages; engine
 adapters; installer-ready component ZIPs; SBOMs; provenance attestations;
@@ -14,12 +16,18 @@ key generation, custody, rotation, revocation, expiry, and recovery require the
 release-key ceremony; never use `suite generate-development-key` for a stable
 release.
 
+The server SDK job builds and tests the [standalone SDK bundle](server-sdks.md#installing-from-the-release-bundle).
+It compares the tag with the Rust workspace, Java POM and Python package
+versions. The normal release archive step includes the bundle in the signed
+checksums and build provenance. These packages are distributed as GitHub
+release assets. No registry publishing credentials are required.
+
 Before tagging, all required checks must pass on the exact commit. Create a
 signed tag and push it:
 
 ```bash
-git tag -s v0.4.0-alpha.4 -m "Certael v0.4.0-alpha.4"
-git push origin v0.4.0-alpha.4
+git tag -s v0.5.0-alpha.1 -m "Certael v0.5.0-alpha.1"
+git push origin v0.5.0-alpha.1
 ```
 
 The workflow publishes a GitHub pre-release. Stable `v1.*` promotion remains

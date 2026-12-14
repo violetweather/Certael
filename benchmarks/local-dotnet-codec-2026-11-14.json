@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-14",
+  "commit_basis": "Working tree on 288547e (v0.4.0-alpha.3) with the allocation-free action envelope codec",
+  "command": "dotnet run -c Release --project tools/Certael.CodecBench",
+  "host": {
+    "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+    "logical_cpus": 32,
+    "memory_bytes": 66199126016,
+    "os": "Microsoft Windows 11 Pro 10.0.26300",
+    "runtime": ".NET 10.0 (SDK 10.0.302), workstation GC"
+  },
+  "result": {
+    "envelope_bytes": 249,
+    "codec_nanoseconds_per_action": 1250,
+    "codec_allocated_bytes_per_action": 1144,
+    "verify_nanoseconds_per_action": 63417,
+    "verify_allocated_bytes_per_action": 1488,
+    "verify_actions_per_second": 15769
+  },
+  "previous_codec": {
+    "note": "Same harness, same host, same session, with the MemoryStream codec from v0.4.0-alpha.3.",
+    "codec_nanoseconds_per_action": 2794,
+    "codec_allocated_bytes_per_action": 13960,
+    "verify_nanoseconds_per_action": 64698,
+    "verify_allocated_bytes_per_action": 14944,
+    "verify_actions_per_second": 15456
+  },
+  "equivalence_check": "4,000,000 generated envelopes (random bytes, mutated valid envelopes, truncated and extended envelopes, and fresh valid envelopes) decoded by both codecs with identical values and identical error messages. 1,000,000 generated sessions produced identical binding digests.",
+  "scope": "one thread, in process: strict decode, session binding digest, Ed25519 proof verification, and SHA-256 action digest",
+  "noise": "Other builds ran on the host during the measurement. Allocation figures are exact. Timing figures are the best of five rounds and vary by about 25% between runs.",
+  "excluded": [
+    "network transport",
+    "Redis admission",
+    "PostgreSQL transaction and outbox",
+    "game callbacks",
+    "multi-replica failover",
+    "burst testing",
+    "24-hour soak"
+  ]
+}

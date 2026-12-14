@@ -1,5 +1,7 @@
 # Contributing to Certael
 
+See [AGENTS.md](AGENTS.md) for build order and [the platform guide](docs/platform-upgrade.md) for the direct Core 0.4.0-alpha.4 to 0.5.0-alpha.1 migration, smoke tests and rollback.
+
 Certael is security-sensitive infrastructure. Every change must preserve
 `docs/security-contract.md` and include tests proportional to risk.
 

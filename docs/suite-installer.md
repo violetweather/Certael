@@ -6,6 +6,66 @@ signed release manifest. The command-line workflow and the native setup
 application use the same transactional installer library and installed-state
 format.
 
+## Update from Core 0.4.0-alpha.4
+
+Keep the existing install root and `certael.yaml`. Save the old release files
+and [back up and drain](platform-upgrade.md#1-preserve-your-current-setup)
+before applying changes. Review local edits reported by Inspect.
+Use **Update** in Certael Setup or the equivalent Bash commands below.
+Run from the verified target download directory. Set `ROOT` to the absolute
+path containing `.certael/installed-state.json`. Adjust the configuration
+path if you store it separately. Stop if any check fails.
+
+```bash
+: "${ROOT:?Set the existing Certael suite root}"
+manifest=./certael-suite-v0.5.0-alpha.1.signed.json
+trust=./certael-release-keys.json
+certaelctl suite inspect "$ROOT"
+certaelctl suite verify "$manifest" "$trust"
+```
+
+If both checks succeed and the planned change is approved, continue in the same shell.
+
+```bash
+certaelctl suite update "$manifest" "$trust" "$ROOT/certael.yaml" "$ROOT" "$HOME/.cache/certael"
+certaelctl suite inspect "$ROOT"
+```
+
+Confirm the installed components show 0.5.0-alpha.1. Resolve local drift
+before retrying. Then [start the updated API](platform-upgrade.md#2-start-the-new-api-first).
+Updating files alone does not migrate PostgreSQL or upgrade the desktop Agent.
+If you lack installation state, use the [standalone path](platform-upgrade.md)
+for the deployment you actually have.
+
+<a id="hybrid-preview-manifests"></a>
+
+## Hybrid manifests
+
+Version 1 uses Ed25519. Version 2 requires Ed25519 and ML-DSA-65. Upgrade all
+installers and test the verification runtime before issuing a hybrid manifest.
+The normal release workflow still uses version 1. Use a new key ID and pin
+`ml_dsa_65_public_key_base64` in the trusted release key entry for version 2.
+Keep the previous trust store and signed packages for approved recovery.
+
+For a local signing rehearsal, prepare a valid unsigned suite manifest,
+a private directory with new file names and a UTC expiry 30 to 825 days in
+the future. The example uses GNU date and a disposable key ID. Keep the
+private files outside the checkout and deployment root.
+
+```bash
+umask 077
+expires=$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)
+certaelctl pq-key generate pq-private.pem pq-public.pem
+certaelctl suite generate-release-key stage-v2 ed-private.key trust-store.json "$expires" pq-public.pem
+certaelctl suite sign suite.json ed-private.key stage-v2 signed.json pq-private.pem
+certaelctl suite verify signed.json trust-store.json
+```
+
+Distribute the public trust store through an independently authenticated
+channel. Verify again on the intended installer host before applying a plan.
+Stop if either signature cannot be verified. See [coverage](post-quantum.md)
+for runtime requirements and components with separate signing systems.
+
 ## Desktop setup application
 
 For a guided operating-system UI, download the `certael-setup-<runtime>` archive
@@ -123,7 +183,7 @@ Update accepts a newer signed manifest, removes retired managed files, installs
 the new inventory, and replaces the state file in one transaction:
 
 ```bash
-certaelctl suite update ./certael-suite-vNEXT.signed.json \
+certaelctl suite update ./certael-suite-v0.5.0-alpha.1.signed.json \
   ./certael-release-keys.json ./example/certael.yaml ./example ~/.cache/certael
 ```
 
@@ -149,6 +209,11 @@ the transaction directory until installation, update, repair, or uninstall has
 been verified.
 
 ## 4. Generate local deployment secrets
+
+The new bootstrap writes `CERTAEL_CLICKHOUSE_PASSWORD` into the private
+environment. On an existing installation, retain the saved environment
+and add the matching ClickHouse password for `certael` before launching
+the updated stack. Preserve PostgreSQL credentials and the signing keys.
 
 After installation, generate local database credentials and the coordinator
 signing key without printing them:

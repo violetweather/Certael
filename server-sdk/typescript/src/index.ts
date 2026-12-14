@@ -15,7 +15,15 @@ export interface SessionBinding {
 }
 export interface VerifiedAction<T> { actionId: string; sequence: bigint; actionType: string; request: T; canonicalEnvelope: Uint8Array; }
 export interface SessionStore { find(sessionId: string, signal?: AbortSignal): Promise<SessionBinding | undefined>; }
-export interface AdmissionStore { reserve(sessionId: string, actionId: string, sequence: bigint, signal?: AbortSignal): Promise<"reserved" | "duplicate" | "replay">; }
+export interface AdmissionChain {
+  readonly initialSequence: bigint;
+  readonly previousDigest: string;
+  readonly signedDigest: string;
+}
+export interface AdmissionStore {
+  reserve(sessionId: string, actionId: string, sequence: bigint, signal?: AbortSignal,
+    chain?: AdmissionChain): Promise<"reserved" | "duplicate" | "replay">;
+}
 export interface AuthoritativeTransaction<TState, TResponse> {
   readonly state: TState; readonly revision: bigint;
   stageResult(actionId: string, result: ActionOutcome<TResponse>, signal?: AbortSignal): Promise<void>;
@@ -135,7 +143,27 @@ export async function handleAction<TRequest, TResponse, TState>(options: {
   if (action.canonicalEnvelope.byteLength !== options.envelope.byteLength
       || !timingSafeEqual(action.canonicalEnvelope, options.envelope))
     return { outcome: "rejected", publicReason: "NONCANONICAL_ENVELOPE" };
-  const admission = await options.admission.reserve(binding.sessionId, action.actionId, action.sequence, options.signal);
+  // Protocol v1 ends with fields 12 (32-byte previous digest) and 13 (64-byte
+  // proof). Read only the already verified, canonical bytes so ABI v2 still works.
+  const wire = action.canonicalEnvelope;
+  const end = wire.length - (2 + 64);
+  const previous = end - (2 + 32);
+  if (previous < 0 || wire[previous] !== 0x62 || wire[previous + 1] !== 32
+      || wire[end] !== 0x6a || wire[end + 1] !== 64)
+    return { outcome: "rejected", publicReason: "NONCANONICAL_ENVELOPE" };
+  const chain = {
+    initialSequence: binding.minimumSequence,
+    previousDigest: Buffer.from(wire.subarray(previous + 2, end)).toString("hex"),
+    signedDigest: createHash("sha256").update(wire.subarray(0, end)).digest("hex"),
+  };
+  if (action.sequence === chain.initialSequence && chain.previousDigest !== "0".repeat(64))
+    return { outcome: "rejected", publicReason: "ACTION_CHAIN_MISMATCH" };
+  let admission;
+  try {
+    admission = await options.admission.reserve(binding.sessionId, action.actionId, action.sequence, options.signal, chain);
+  } catch {
+    return { outcome: "indeterminate", publicReason: "INDETERMINATE" };
+  }
   if (admission !== "reserved") return { outcome: "rejected", publicReason: admission === "replay" ? "REPLAY" : "DUPLICATE_ACTION" };
   const transaction = await options.transactions.begin(binding, options.signal);
   try {

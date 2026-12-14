@@ -6,6 +6,8 @@ using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Net;
 using Npgsql;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 using StackExchange.Redis;
 
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
@@ -41,5 +43,13 @@ builder.Services.AddSingleton<INatsJSContext>(services =>
     services.GetRequiredService<NatsClient>().CreateJetStreamContext());
 builder.Services.AddHttpClient<ClickHouseEventProjection>();
 builder.Services.AddHostedService<AnalyticsConsumerService>();
+
+if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+{
+    builder.Services.AddOpenTelemetry()
+        .ConfigureResource(resource => resource.AddService("certael-analytics-worker"))
+        .WithMetrics(metrics => metrics.AddMeter("Certael.AnalyticsWorker")
+            .AddRuntimeInstrumentation().AddOtlpExporter());
+}
 
 await builder.Build().RunAsync();

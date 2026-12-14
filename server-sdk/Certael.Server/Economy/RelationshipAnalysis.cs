@@ -15,7 +15,7 @@ public sealed record RelationshipFinding(
 
 public static class RelationshipAnalyzer
 {
-    public const string RuleVersion = "1.0.0";
+    public const string RuleVersion = "1.1.0";
     public const int MaximumFindings = 10_000;
     public static readonly int[] SupportedWindows = [7, 30, 90];
 
@@ -52,9 +52,16 @@ public static class RelationshipAnalyzer
             AddReciprocal(findings, edges, days, baseline);
             AddCycles(findings, edges, days, baseline);
             AddBeneficiaries(findings, edges, days, baseline);
-            AddOpponentImbalance(findings, edges, days, baseline);
-            AddBoosting(findings, edges, days, baseline);
-            AddWinTrading(findings, edges, days, baseline);
+            // A match result can be delivered by more than one projection. Count one
+            // result per authoritative action and unordered player pair.
+            var results = edges.Where(e => e.Kind != RelationshipKind.Outcome).Concat(
+                edges.Where(e => e.Kind == RelationshipKind.Outcome)
+                    .GroupBy(e => (e.AuthoritativeActionId, Players: Pair(e.SourceSubject, e.TargetSubject)))
+                    .Where(group => group.All(e => Winner(e) == Winner(group.First())))
+                    .Select(group => group.First())).ToArray();
+            AddOpponentImbalance(findings, results, days, baseline);
+            AddBoosting(findings, results, days, baseline);
+            AddWinTrading(findings, results, days, baseline);
             AddCoordinatedFarming(findings, edges, days, baseline);
             AddMarketplace(findings, edges, days, baseline);
         }
@@ -179,9 +186,10 @@ public static class RelationshipAnalyzer
         {
             RelationshipEventV1[] exact = party.ToArray();
             if (exact.Length >= baseline.CoordinatedActivityCount
-                && exact.Select(edge => edge.Kind).Distinct().Count() > 1)
+                && exact.Any(edge => edge.Kind == RelationshipKind.Reward)
+                && exact.Any(edge => edge.Kind is RelationshipKind.Party or RelationshipKind.Match))
                 Add(output, "coordinated-farming", exact, days, baseline,
-                    $"multi-kind-related-events>={baseline.CoordinatedActivityCount}");
+                    $"reward-and-shared-play-events>={baseline.CoordinatedActivityCount}");
         }
     }
 

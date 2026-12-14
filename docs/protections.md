@@ -1,5 +1,7 @@
 # Protection modules
 
+When [upgrading to 0.5.0-alpha.1](platform-upgrade.md#update-the-game), run each new check in shadow mode before changing enforcement. The [gameplay integration guide](gameplay-checks.md) covers authoritative ability, purchase, movement, visibility and reward checks. Calibrate each policy on ordinary play before enabling enforcement.
+
 Certael's protection modules are server-side building blocks. They do not make
 the client trusted and do not automatically fit every game's physics or rules.
 Integrators must configure them from authoritative game data and validate their

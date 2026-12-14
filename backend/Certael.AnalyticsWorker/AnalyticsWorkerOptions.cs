@@ -23,6 +23,12 @@ public sealed record EconomyProfileVerificationKeyOptions
 {
     public string KeyId { get; init; } = "";
     public string PublicKeySpkiBase64 { get; init; } = "";
+
+    /// <summary>
+    /// Optional raw ML-DSA-65 or ML-DSA-87 public key (base64). When set, profiles signed
+    /// with this key id must carry a hybrid ECDSA + ML-DSA signature.
+    /// </summary>
+    public string PostQuantumPublicKeyBase64 { get; init; } = "";
 }
 
 public sealed record ClickHouseOptions

@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -48,11 +49,22 @@ else
     }
     finally { CryptographicOperations.ZeroMemory(signingMaterial); }
 }
+// Optional ML-DSA half: grants then carry a hybrid ECDSA + ML-DSA signature, and only
+// hybrid grants redeem. Development generates one when the platform supports ML-DSA.
+MLDsa? postQuantumKey = HybridSignature.LoadKeyFile(
+    builder.Configuration["Coordinator:PostQuantumPrivateKeyPemPath"]);
+if (postQuantumKey is null && builder.Environment.IsDevelopment()
+    && string.IsNullOrWhiteSpace(signingKeyValue) && HybridSignature.IsSupported)
+    postQuantumKey = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
+if (postQuantumKey is null && builder.Configuration.GetValue("Coordinator:RequirePostQuantum", false))
+    throw new InvalidOperationException(
+        "Coordinator:RequirePostQuantum is set, but Coordinator:PostQuantumPrivateKeyPemPath is empty.");
+IReadOnlyDictionary<string, MLDsa>? postQuantumKeys = postQuantumKey is null ? null
+    : new Dictionary<string, MLDsa>(StringComparer.Ordinal) { [signingKeyId] = postQuantumKey };
 builder.Services.AddSingleton(signingKey);
-builder.Services.AddSingleton(new RegionTransferGrantSigner(signingKey, signingKeyId));
+builder.Services.AddSingleton(new RegionTransferGrantSigner(signingKey, signingKeyId, postQuantumKey));
 
 WebApplication app = builder.Build();
-await ApplyMigrations(app.Services.GetRequiredService<NpgsqlDataSource>());
 bool insecureDevelopment = app.Environment.IsDevelopment()
     && app.Configuration.GetValue("Coordinator:AllowInsecureDevelopment", false);
 X509Certificate2? clientCa = LoadClientCa(app.Configuration, app.Environment,
@@ -60,6 +72,12 @@ X509Certificate2? clientCa = LoadClientCa(app.Configuration, app.Environment,
 HashSet<string> failoverCertificates = app.Configuration
     .GetSection("Coordinator:FailoverCertificateThumbprints").Get<string[]>()?
     .Select(NormalizeThumbprint).ToHashSet(StringComparer.Ordinal) ?? [];
+
+var tenants = new CertificateTenantMap(
+    app.Configuration.GetSection("Coordinator:TenantBindings").Get<TenantBinding[]>() ?? [],
+    insecureDevelopment);
+
+await ApplyMigrations(app.Services.GetRequiredService<NpgsqlDataSource>());
 
 app.Use(async (context, next) =>
 {
@@ -71,15 +89,18 @@ app.Use(async (context, next) =>
     {
         string subject = certificate.GetNameInfo(X509NameType.SimpleName, false);
         if (!Identifier(subject)) { context.Response.StatusCode = 401; return; }
+        string? tenant = tenants.Resolve(certificate.GetCertHashString(HashAlgorithmName.SHA256));
+        if (tenant is null) { context.Response.StatusCode = 403; return; }
         context.Items["CertaelIdentity"] = new CoordinatorIdentity(subject,
-            NormalizeThumbprint(certificate.Thumbprint), false);
+            NormalizeThumbprint(certificate.Thumbprint), false, tenant);
         await next(); return;
     }
     if (insecureDevelopment
         && context.Request.Headers.TryGetValue("X-Certael-Development-Identity", out var values)
         && values.Count == 1 && Identifier(values[0]!))
     {
-        context.Items["CertaelIdentity"] = new CoordinatorIdentity(values[0]!, "development", true);
+        context.Items["CertaelIdentity"] = new CoordinatorIdentity(values[0]!, "development", true,
+            app.Configuration["Coordinator:DevelopmentTenantId"] ?? "development");
         await next(); return;
     }
     context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -90,13 +111,14 @@ app.MapPost("/v1/leases/acquire", async (AcquireRequest request, HttpContext con
     CoordinatorStore store, CancellationToken cancellationToken) =>
 {
     CoordinatorIdentity identity = Identity(context);
+    if (!identity.Allows(request.TenantId)) return Results.StatusCode(403);
     if (request.Force)
     {
         if (!(identity.Development && identity.Subject.StartsWith("operator-",
                 StringComparison.Ordinal))
-            && !failoverCertificates.Contains(identity.Thumbprint)) return Results.Forbid();
+            && !failoverCertificates.Contains(identity.Thumbprint)) return Results.StatusCode(403);
     }
-    else if (request.ServerId != identity.Subject) return Results.Forbid();
+    else if (request.ServerId != identity.Subject) return Results.StatusCode(403);
     RegionalLeaseV1? lease = await store.AcquireAsync(request.TenantId, request.GameId,
         request.EnvironmentId, request.MatchId, request.Region, request.ServerId,
         request.Force, identity.Subject, cancellationToken);
@@ -105,7 +127,7 @@ app.MapPost("/v1/leases/acquire", async (AcquireRequest request, HttpContext con
 app.MapPost("/v1/leases/renew", async (RegionalLeaseV1 lease, HttpContext context,
     CoordinatorStore store, CancellationToken cancellationToken) =>
 {
-    if (lease.OwnerServer != Identity(context).Subject) return Results.Forbid();
+    if (!Identity(context).Allows(lease.TenantId) || lease.OwnerServer != Identity(context).Subject) return Results.StatusCode(403);
     RegionalLeaseV1? renewed = await store.RenewAsync(lease, cancellationToken);
     return renewed is null
         ? Results.Conflict(new { reason = "STALE_FENCING_EPOCH" }) : Results.Ok(renewed);
@@ -114,14 +136,14 @@ app.MapPost("/v1/leases/release", async (ReleaseRequest request, HttpContext con
     CoordinatorStore store, CancellationToken cancellationToken) =>
 {
     CoordinatorIdentity identity = Identity(context);
-    if (request.Lease.OwnerServer != identity.Subject) return Results.Forbid();
+    if (!identity.Allows(request.Lease.TenantId) || request.Lease.OwnerServer != identity.Subject) return Results.StatusCode(403);
     return await store.ReleaseAsync(request.Lease, identity.Subject, cancellationToken)
         ? Results.NoContent() : Results.Conflict(new { reason = "STALE_FENCING_EPOCH" });
 });
 app.MapPost("/v1/leases/validate", async (RegionalLeaseV1 lease, HttpContext context,
     CoordinatorStore store, CancellationToken cancellationToken) =>
 {
-    if (lease.OwnerServer != Identity(context).Subject) return Results.Forbid();
+    if (!Identity(context).Allows(lease.TenantId) || lease.OwnerServer != Identity(context).Subject) return Results.StatusCode(403);
     return await store.IsCurrentOwnerAsync(lease, cancellationToken)
         ? Results.NoContent() : Results.Conflict(new { reason = "STALE_FENCING_EPOCH" });
 });
@@ -130,9 +152,9 @@ app.MapPost("/v1/transfers", async (TransferRequest request, HttpContext context
     CancellationToken cancellationToken) =>
 {
     CoordinatorIdentity identity = Identity(context);
-    if (request.Lease.OwnerServer != identity.Subject || !Identifier(request.PlayerSubject)
+    if (!identity.Allows(request.Lease.TenantId) || request.Lease.OwnerServer != identity.Subject || !Identifier(request.PlayerSubject)
         || !Identifier(request.DestinationRegion)
-        || request.DestinationRegion == request.Lease.OwnerRegion) return Results.Forbid();
+        || request.DestinationRegion == request.Lease.OwnerRegion) return Results.StatusCode(403);
     DateTimeOffset now = clock.GetUtcNow();
     var grant = new RegionTransferGrantV1(Guid.NewGuid(), request.Lease.TenantId,
         request.Lease.GameId, request.Lease.EnvironmentId, request.Lease.MatchId,
@@ -153,10 +175,12 @@ app.MapPost("/v1/transfers/redeem", async (RedeemRequest request, HttpContext co
         if (request.Grant.KeyId != signingKeyId)
             throw new RegionTransferGrantException("Unknown signing key.");
         grant = RegionTransferGrantSigner.Verify(request.Grant,
-            new Dictionary<string, ECDsa> { [signingKeyId] = key }, clock.GetUtcNow());
+            new Dictionary<string, ECDsa> { [signingKeyId] = key }, clock.GetUtcNow(),
+            postQuantumKeys);
     }
     catch (RegionTransferGrantException)
     { return Results.BadRequest(new { reason = "INVALID_TRANSFER_GRANT" }); }
+    if (!identity.Allows(grant.TenantId)) return Results.StatusCode(403);
     RegionalLeaseV1? lease = await store.RedeemAsync(grant, request.Grant, identity.Subject,
         identity.Subject, cancellationToken);
     return lease is null ? Results.Conflict(new { reason = "TRANSFER_NOT_REDEEMABLE" })
@@ -233,7 +257,10 @@ static async Task ApplyMigrations(NpgsqlDataSource source)
     }
 }
 
-public sealed record CoordinatorIdentity(string Subject, string Thumbprint, bool Development);
+public sealed record CoordinatorIdentity(string Subject, string Thumbprint, bool Development, string TenantId)
+{
+    public bool Allows(string tenantId) => !string.IsNullOrWhiteSpace(TenantId) && TenantId == tenantId;
+}
 public sealed record AcquireRequest(string TenantId, string GameId, string EnvironmentId,
     string MatchId, string Region, string ServerId, bool Force);
 public sealed record ReleaseRequest(RegionalLeaseV1 Lease);

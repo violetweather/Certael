@@ -323,4 +323,35 @@ public sealed class IntegrationAndRegionTests
             return Task.FromResult(response);
         }
     }
+
+    [Fact]
+    public void HybridGrantsAndPlatformPoliciesRequireBothSignatureHalves()
+    {
+        Assert.SkipUnless(Certael.Server.Cryptography.HybridSignature.IsSupported, "This platform has no ML-DSA support.");
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using MLDsa postQuantum = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
+        var keys = new Dictionary<string, ECDsa> { ["k"] = key };
+        var postQuantumKeys = new Dictionary<string, MLDsa> { ["k"] = postQuantum };
+        DateTimeOffset now = DateTimeOffset.Parse("2026-07-17T00:00:00Z");
+        var grant = new RegionTransferGrantV1(Guid.NewGuid(), "tenant", "game", "prod", "match", "player",
+            "us-east", "us-west", 7, new byte[32], now, now.AddSeconds(60));
+        SignedRegionTransferGrant hybridGrant = new RegionTransferGrantSigner(key, "k", postQuantum).Sign(grant);
+        SignedRegionTransferGrant classicalGrant = new RegionTransferGrantSigner(key, "k").Sign(grant);
+        Assert.Equal(grant.GrantId, RegionTransferGrantSigner.Verify(hybridGrant, keys, now.AddSeconds(1),
+            postQuantumKeys).GrantId);
+        Assert.Throws<RegionTransferGrantException>(() => RegionTransferGrantSigner.Verify(
+            classicalGrant, keys, now.AddSeconds(1), postQuantumKeys));
+        Assert.Throws<RegionTransferGrantException>(() => RegionTransferGrantSigner.Verify(
+            hybridGrant, keys, now.AddSeconds(1)));
+
+        var profile = new PlatformProofPolicyProfile("policy", "1", "tenant", "game", "prod",
+            "vendor", PlatformProofKind.Attestation, PlatformProofRequirement.Optional,
+            "application", 300, now.AddHours(1));
+        SignedPlatformProofPolicy hybridPolicy = new PlatformProofPolicySigner(key, "k", postQuantum).Sign(profile);
+        SignedPlatformProofPolicy classicalPolicy = new PlatformProofPolicySigner(key, "k").Sign(profile);
+        Assert.Equal(profile.PolicyId, PlatformProofPolicySigner.Verify(hybridPolicy, keys, now,
+            postQuantumKeys).PolicyId);
+        Assert.Throws<PlatformProofException>(() => PlatformProofPolicySigner.Verify(
+            classicalPolicy, keys, now, postQuantumKeys));
+    }
 }

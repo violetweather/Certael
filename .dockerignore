@@ -2,7 +2,18 @@
 .github
 **/bin
 **/obj
-target
+**/target
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
 artifacts
 coverage
 .DS_Store
+# Not used by any backend image. Keeps the build context small.
+docs
+engines
+tests
+fuzz
+benchmarks
+threat-models

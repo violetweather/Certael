@@ -27,3 +27,10 @@ samples/godot/.godot/
 samples/godot/addons/
 samples/godot/*.uid
 Certael-Website/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl

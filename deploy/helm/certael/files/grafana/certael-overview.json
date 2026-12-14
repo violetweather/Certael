@@ -1,0 +1,125 @@
+{
+  "title": "Certael overview",
+  "uid": "certael-overview",
+  "description": "Certael API, session, action, pipeline, notification, and analytics health. Metrics arrive through the OpenTelemetry Collector Prometheus exporter.",
+  "tags": ["certael"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      { "name": "datasource", "type": "datasource", "query": "prometheus", "label": "Data source", "current": {} },
+      {
+        "name": "tenant", "type": "query", "label": "Tenant", "datasource": { "type": "prometheus", "uid": "${datasource}" },
+        "query": "label_values(certael_session_operations_total, certael_tenant)", "includeAll": true, "multi": true,
+        "current": { "text": "All", "value": "$__all" }, "refresh": 2
+      }
+    ]
+  },
+  "panels": [
+    { "type": "row", "title": "API", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 }, "collapsed": false, "panels": [] },
+    {
+      "type": "timeseries", "title": "Requests per second by status class", "gridPos": { "h": 8, "w": 8, "x": 0, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [{ "refId": "A", "legendFormat": "{{status_class}}xx",
+        "expr": "sum by (status_class) (label_replace(rate(http_server_request_duration_seconds_count{job=\"certael-api\"}[$__rate_interval]), \"status_class\", \"$1\", \"http_response_status_code\", \"(.).*\"))" }]
+    },
+    {
+      "type": "timeseries", "title": "Latency p50 / p99 (session routes)", "gridPos": { "h": 8, "w": 8, "x": 8, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "p50", "expr": "histogram_quantile(0.5, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"certael-api\",http_route=~\"/v1/sessions/.*\"}[$__rate_interval])))" },
+        { "refId": "B", "legendFormat": "p99", "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"certael-api\",http_route=~\"/v1/sessions/.*\"}[$__rate_interval])))" }
+      ]
+    },
+    {
+      "type": "stat", "title": "5xx ratio (5 m)", "gridPos": { "h": 4, "w": 4, "x": 16, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "thresholds": { "mode": "absolute", "steps": [
+        { "color": "green", "value": null }, { "color": "orange", "value": 0.01 }, { "color": "red", "value": 0.02 } ] } }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "sum(rate(http_server_request_duration_seconds_count{job=\"certael-api\",http_response_status_code=~\"5..\"}[5m])) / clamp_min(sum(rate(http_server_request_duration_seconds_count{job=\"certael-api\"}[5m])), 1)" }]
+    },
+    {
+      "type": "stat", "title": "Rate-limited requests (5 m)", "gridPos": { "h": 4, "w": 4, "x": 20, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "sum(increase(http_server_request_duration_seconds_count{job=\"certael-api\",http_response_status_code=\"429\"}[5m]))" }]
+    },
+    {
+      "type": "stat", "title": "Compatibility denials (1 h)", "gridPos": { "h": 4, "w": 8, "x": 16, "y": 5 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [
+        { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "sum(increase(certael_compatibility_decisions_total{certael_compatibility_state!=\"Supported\",certael_compatibility_state!=\"Deprecated\"}[1h]))" }]
+    },
+    { "type": "row", "title": "Sessions and actions", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 }, "collapsed": false, "panels": [] },
+    {
+      "type": "timeseries", "title": "Session operations by outcome", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 10 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [{ "refId": "A", "legendFormat": "{{certael_operation}} · {{certael_outcome}}",
+        "expr": "sum by (certael_operation, certael_outcome) (rate(certael_session_operations_total{certael_tenant=~\"$tenant\"}[$__rate_interval]))" }]
+    },
+    {
+      "type": "timeseries", "title": "Authoritative actions by outcome", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 10 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [{ "refId": "A", "legendFormat": "{{certael_outcome}}",
+        "expr": "sum by (certael_outcome) (rate(certael_actions_total{certael_tenant=~\"$tenant\"}[$__rate_interval]))" }]
+    },
+    {
+      "type": "table", "title": "Top rejection reasons (1 h)", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 18 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "targets": [{ "refId": "A", "format": "table", "instant": true,
+        "expr": "topk(10, sum by (certael_public_reason, certael_action_type) (increase(certael_actions_total{certael_outcome=\"rejected\",certael_tenant=~\"$tenant\"}[1h])))" }]
+    },
+    {
+      "type": "timeseries", "title": "Action latency p95 by type", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 18 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "targets": [{ "refId": "A", "legendFormat": "{{certael_action_type}}",
+        "expr": "histogram_quantile(0.95, sum by (le, certael_action_type) (rate(certael_action_duration_milliseconds_bucket{certael_tenant=~\"$tenant\"}[$__rate_interval])))" }]
+    },
+    { "type": "row", "title": "Event pipeline and notifications", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 26 }, "collapsed": false, "panels": [] },
+    {
+      "type": "timeseries", "title": "Outbox events", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 27 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "published", "expr": "sum(rate(certael_events_published_total[$__rate_interval]))" },
+        { "refId": "B", "legendFormat": "retried", "expr": "sum(rate(certael_events_retried_total[$__rate_interval]))" },
+        { "refId": "C", "legendFormat": "dead-lettered", "expr": "sum(rate(certael_events_dead_lettered_total[$__rate_interval]))" }
+      ]
+    },
+    {
+      "type": "timeseries", "title": "Case notifications", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 27 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "delivered · {{certael_endpoint}}", "expr": "sum by (certael_endpoint) (increase(certael_notifications_delivered_total[$__rate_interval]))" },
+        { "refId": "B", "legendFormat": "retried · {{certael_endpoint}}", "expr": "sum by (certael_endpoint) (increase(certael_notifications_retried_total[$__rate_interval]))" },
+        { "refId": "C", "legendFormat": "failed · {{certael_endpoint}}", "expr": "sum by (certael_endpoint) (increase(certael_notifications_failed_total[$__rate_interval]))" }
+      ]
+    },
+    { "type": "row", "title": "Analytics", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 35 }, "collapsed": false, "panels": [] },
+    {
+      "type": "timeseries", "title": "Findings by analysis and stage", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 36 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [{ "refId": "A", "legendFormat": "{{certael_analysis}} · {{certael_profile_stage}}",
+        "expr": "sum by (certael_analysis, certael_profile_stage) (increase(certael_analytics_findings_total{certael_tenant=~\"$tenant\"}[$__rate_interval]))" }]
+    },
+    {
+      "type": "timeseries", "title": "Cases opened by analytics", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 36 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [{ "refId": "A", "legendFormat": "{{certael_analysis}}",
+        "expr": "sum by (certael_analysis) (increase(certael_analytics_case_escalations_total{certael_tenant=~\"$tenant\"}[$__rate_interval]))" }]
+    }
+  ]
+}

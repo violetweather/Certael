@@ -1,8 +1,12 @@
 # Sandboxed WASM rules
 
+When [upgrading from 0.4.0-alpha.4](platform-upgrade.md#update-the-game),
+test existing signed modules against the 0.5.0-alpha.1 runtime in staging.
+Keep the previous module and its approved policy together for rollback.
+
 Certael ABI-v1 rules are optional, signed, server-only WebAssembly modules. They can return `Pass`, `Reject`, or `Indeterminate`, plus a bounded risk score and up to 64 small evidence entries. A rule cannot mutate game or Certael state.
 
-The host runtime provides no WASI, imports, filesystem, network, clock, randomness, or other host API. It rejects floating point, SIMD, threads, shared memory, and unsupported WebAssembly proposals. Default hard ceilings are a 4 MiB module, 16 MiB memory, 1 MiB canonical input, 64 KiB canonical output, 10 million fuel, and a 10 ms deadline. A trap, timeout, invalid module, resource exhaustion, or malformed output becomes the public `WASM_INDETERMINATE` result.
+The host runtime provides no WASI, imports, filesystem, network, clock, randomness, or other host API. It rejects floating point, SIMD, threads, shared memory, and unsupported WebAssembly proposals. Default hard ceilings are a 4 MiB module, 16 MiB memory, one table of up to 16,384 elements, 1 MiB canonical input, 64 KiB canonical output, 10 million fuel, and a 10 ms deadline. A trap, timeout, invalid module, resource exhaustion, or malformed output becomes the public `WASM_INDETERMINATE` result.
 
 ## Authoring a Rust rule
 

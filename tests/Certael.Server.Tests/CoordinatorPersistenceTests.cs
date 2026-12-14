@@ -11,6 +11,20 @@ namespace Certael.Server.Tests;
 public sealed class CoordinatorPersistenceTests
 {
     [Fact]
+    public void ClientCertificateSelectsExactlyOneStudio()
+    {
+        string hash = new('a', 64);
+        var map = new coordinator::Certael.Coordinator.CertificateTenantMap([new(hash, "studio-a")], false);
+        Assert.Null(map.Resolve(new string('b', 64)));
+        var identity = new coordinator::CoordinatorIdentity("server", "cert", false, map.Resolve(hash.ToUpperInvariant())!);
+        Assert.True(identity.Allows("studio-a"));
+        Assert.False(identity.Allows("studio-b"));
+        Assert.Throws<InvalidOperationException>(() => new coordinator::Certael.Coordinator.CertificateTenantMap(
+            [new(hash, "studio-a"), new(hash.ToUpperInvariant(), "studio-b")], false));
+        Assert.Throws<InvalidOperationException>(() => new coordinator::Certael.Coordinator.CertificateTenantMap([], false));
+    }
+
+    [Fact]
     [Trait("Category", "Integration")]
     public async Task TransferAndFailoverNeverCreateTwoOwnersOrRedeemTwice()
     {
@@ -28,6 +42,7 @@ public sealed class CoordinatorPersistenceTests
                 "us-east", "server-east", false, "server-east",
                 TestContext.Current.CancellationToken))!;
             Assert.Equal(1, east.FencingEpoch);
+            Assert.NotNull(await store.RenewAsync(east, TestContext.Current.CancellationToken));
             Assert.Null(await store.AcquireAsync(tenant, "game", "test", match,
                 "us-east", "another-server", false, "another-server",
                 TestContext.Current.CancellationToken));
@@ -44,6 +59,7 @@ public sealed class CoordinatorPersistenceTests
             SignedRegionTransferGrant signed = signer.Sign(grant);
             Assert.True(await store.RecordGrantIfOwnerAsync(east, grant, signed,
                 "server-east", TestContext.Current.CancellationToken));
+            await CheckRestrictedReads(source, tenant, TestContext.Current.CancellationToken);
             Assert.True(await store.ReleaseAsync(east, "server-east",
                 TestContext.Current.CancellationToken));
             RegionalLeaseV1 west = (await store.RedeemAsync(grant, signed, "server-west",
@@ -101,6 +117,34 @@ public sealed class CoordinatorPersistenceTests
         finally { await DeleteScope(source, tenant); }
     }
 
+    private static async Task CheckRestrictedReads(NpgsqlDataSource source, string tenant, CancellationToken token)
+    {
+        await using var connection = await source.OpenConnectionAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        string role = "coordinator_test_" + Guid.NewGuid().ToString("N");
+        await using var setup = new NpgsqlCommand($"""
+            CREATE ROLE {role} NOLOGIN NOSUPERUSER NOBYPASSRLS;
+            GRANT USAGE ON SCHEMA public TO {role};
+            GRANT SELECT ON certael_match_leases, certael_region_transfer_grants, certael_coordinator_audit TO {role};
+            SET LOCAL ROLE {role};
+            """, connection, transaction);
+        await setup.ExecuteNonQueryAsync(token);
+        foreach (string scope in new[] { tenant, "other-" + tenant })
+        {
+            await using var set = new NpgsqlCommand("SELECT set_config('certael.tenant_id',$1,true)", connection, transaction);
+            set.Parameters.AddWithValue(scope);
+            await set.ExecuteNonQueryAsync(token);
+            foreach (string table in new[] { "certael_match_leases", "certael_region_transfer_grants", "certael_coordinator_audit" })
+            {
+                await using var rows = new NpgsqlCommand($"SELECT EXISTS(SELECT 1 FROM {table} WHERE tenant_id=$1)",
+                    connection, transaction);
+                rows.Parameters.AddWithValue(tenant);
+                Assert.Equal(scope == tenant, (bool)(await rows.ExecuteScalarAsync(token))!);
+            }
+        }
+        await transaction.RollbackAsync(token);
+    }
+
     private static async Task ApplyMigrations(NpgsqlDataSource source)
     {
         string root = RepositoryRoot();
@@ -115,12 +159,17 @@ public sealed class CoordinatorPersistenceTests
     private static async Task DeleteScope(NpgsqlDataSource source, string tenant)
     {
         await using NpgsqlConnection connection = await source.OpenConnectionAsync();
+        await using var tx = await connection.BeginTransactionAsync();
+        await using var scope = new NpgsqlCommand("SELECT set_config('certael.tenant_id',$1,true)", connection, tx);
+        scope.Parameters.AddWithValue(tenant);
+        await scope.ExecuteNonQueryAsync();
         foreach (string table in new[] { "certael_coordinator_audit",
                      "certael_region_transfer_grants", "certael_match_leases" })
         {
             await using var command = new NpgsqlCommand($"DELETE FROM {table} WHERE tenant_id=$1",
                 connection); command.Parameters.AddWithValue(tenant); await command.ExecuteNonQueryAsync();
         }
+        await tx.CommitAsync();
     }
     private static string RepositoryRoot()
     {

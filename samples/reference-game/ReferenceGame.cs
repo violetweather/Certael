@@ -1,4 +1,5 @@
 using Certael.Server.Rules;
+using Certael.Server.Protections;
 
 namespace Certael.ReferenceGame;
 
@@ -28,6 +29,22 @@ public readonly record struct ReferenceObstacle(double MinimumX, double MinimumY
     public bool Valid => double.IsFinite(MinimumX) && double.IsFinite(MinimumY)
         && double.IsFinite(MaximumX) && double.IsFinite(MaximumY)
         && MinimumX <= MaximumX && MinimumY <= MaximumY;
+    // Intersect the whole movement segment with the obstacle on both axes.
+    public bool Intersects(ReferenceVector start, ReferenceVector end)
+    {
+        double enter = 0, exit = 1;
+        bool Clip(double origin, double delta, double min, double max)
+        {
+            if (delta == 0) return origin >= min && origin <= max;
+            double a = (min - origin) / delta, b = (max - origin) / delta;
+            enter = Math.Max(enter, Math.Min(a, b));
+            exit = Math.Min(exit, Math.Max(a, b));
+            return enter <= exit;
+        }
+        return Clip(start.X, end.X - start.X, MinimumX, MaximumX)
+            && Clip(start.Y, end.Y - start.Y, MinimumY, MaximumY);
+    }
+
     public bool Contains(ReferenceVector point) => point.X >= MinimumX && point.X <= MaximumX
         && point.Y >= MinimumY && point.Y <= MaximumY;
 }
@@ -59,7 +76,7 @@ public sealed class ReferenceGameRules
         if (velocity.Length > maximumSpeed)
             velocity = velocity * (maximumSpeed / velocity.Length);
         ReferenceVector position = state.Position + velocity * seconds;
-        if (!position.Finite || collision.Any(value => value.Contains(position)))
+        if (!position.Finite || collision.Any(value => value.Intersects(state.Position, position)))
             return ReferenceDecision.Reject("MOVEMENT_BLOCKED", state);
         return ReferenceDecision.Accept(state with
         {
@@ -81,6 +98,22 @@ public sealed class ReferenceGameRules
             Velocity = default,
             Revision = checked(state.Revision + 1)
         });
+    }
+
+    public ReferenceDecision Buy(ReferenceGameState state, PurchaseIntent intent,
+        IReadOnlyDictionary<string, CatalogOffer> catalog, DateTimeOffset serverNow, Guid actionId)
+    {
+        if (string.IsNullOrWhiteSpace(intent.ItemId)) return ReferenceDecision.Reject("ITEM_UNAVAILABLE", state);
+        var purchase = AuthoritativePurchaseGuard.Evaluate(actionId, intent,
+            new(state.Balance, state.Inventory.GetValueOrDefault(intent.ItemId), state.Revision),
+            catalog.GetValueOrDefault(intent.ItemId), serverNow);
+        if (!purchase.Allowed) return ReferenceDecision.Reject(purchase.PublicReason, state);
+        var next = purchase.Response!;
+        var items = new Dictionary<string, long>(state.Inventory, StringComparer.Ordinal)
+        {
+            [intent.ItemId] = next.Owned
+        };
+        return ReferenceDecision.Accept(state with { Balance = next.Balance, Inventory = items, Revision = next.Revision });
     }
 
     public ReferenceDecision Purchase(ReferenceGameState state, string itemId,

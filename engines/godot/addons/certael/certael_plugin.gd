@@ -6,9 +6,28 @@ class CertaelExportPreflight extends EditorExportPlugin:
 		return "CertaelExportPreflight"
 
 	func _supports_platform(platform: EditorExportPlatform) -> bool:
-		return platform.get_os_name() in ["Windows", "Linux", "macOS"]
+		return platform.get_os_name() in ["Windows", "Linux", "macOS", "Web", "Android", "iOS"]
 
 	func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, _flags: int) -> void:
+		if "web" in features:
+			var runtime := "res://addons/certael/web/certael-web.js"
+			if not FileAccess.file_exists(runtime):
+				get_export_platform().add_message(EditorExportPlatform.EXPORT_MESSAGE_ERROR,
+					"Certael", "Missing WebCrypto runtime: " + runtime)
+			return
+		if "android" in features:
+			var supported := false
+			for arch in ["arm64", "x86_64"]:
+				if arch in features:
+					_check_library("res://addons/certael/bin/libcertael.android.template_release.%s.so" % arch)
+					supported = true
+			if not supported or "arm32" in features or "x86_32" in features:
+				get_export_platform().add_message(EditorExportPlatform.EXPORT_MESSAGE_ERROR,
+					"Certael", "Android exports support arm64 and x86_64 only.")
+			return
+		if "ios" in features:
+			_check_library("res://addons/certael/bin/libcertael.ios.template_release.xcframework/Info.plist")
+			return
 		var binary := _binary_for(features)
 		if binary.is_empty():
 			get_export_platform().add_message(EditorExportPlatform.EXPORT_MESSAGE_ERROR,

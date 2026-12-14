@@ -5,6 +5,9 @@
     <ProjectReference Include="../../integrations/Certael.Integrations.Eos/Certael.Integrations.Eos.csproj" />
     <ProjectReference Include="../../integrations/Certael.Integrations.PlayFab/Certael.Integrations.PlayFab.csproj" />
     <ProjectReference Include="../../integrations/Certael.Integrations.Agones/Certael.Integrations.Agones.csproj" />
+    <ProjectReference Include="../../integrations/Certael.Integrations.Xbox/Certael.Integrations.Xbox.csproj" />
+    <ProjectReference Include="../../integrations/Certael.Integrations.PlayStation/Certael.Integrations.PlayStation.csproj" />
+    <ProjectReference Include="../../integrations/Certael.Integrations.Nintendo/Certael.Integrations.Nintendo.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit.v3" Version="3.0.1" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
@@ -16,6 +19,8 @@
     <ProjectReference Include="../../cli/Certael.Cli/Certael.Cli.csproj" Aliases="certaelcli" />
     <ProjectReference Include="../../installer/Certael.Installer/Certael.Installer.csproj" />
     <ProjectReference Include="../../backend/Certael.Persistence/Certael.Persistence.csproj" />
+    <ProjectReference Include="../../backend/Certael.EventWorker/Certael.EventWorker.csproj"
+                      Aliases="eventworker" />
     <ProjectReference Include="../../backend/Certael.Coordinator/Certael.Coordinator.csproj"
                       Aliases="coordinator" />
     <ProjectReference Include="../../samples/reference-game/Certael.ReferenceGame.csproj" />
@@ -23,10 +28,13 @@
   <ItemGroup>
     <None Include="../../rules/examples/inventory.yaml" Link="fixtures/inventory.yaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../compatibility/core-agent-v1.json" Link="fixtures/core-agent-v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../compatibility/support-policy.example.json" Link="fixtures/support-policy.example.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../samples/mobile/PostgresAppAttestStore.cs" Link="Mobile/PostgresAppAttestStore.cs" />
     <Compile Include="../../engines/unity/Runtime/CertaelNative.cs" Link="EngineAdapters/Unity/CertaelNative.cs" />
     <Compile Include="../../engines/unity/Runtime/CertaelClient.cs" Link="EngineAdapters/Unity/CertaelClient.cs" />
     <Compile Include="../../engines/unity/Runtime/CertaelAgentNative.cs" Link="EngineAdapters/Unity/CertaelAgentNative.cs" />
     <Compile Include="../../engines/unity/Runtime/CertaelAgentConnection.cs" Link="EngineAdapters/Unity/CertaelAgentConnection.cs" />
+    <Compile Include="../../engines/unity/Runtime/CertaelServer.cs" Link="EngineAdapters/Unity/CertaelServer.cs" />
     <None Include="../../target/release/libcertael_c_api.dylib" Link="libcertael_c_api.dylib"
           CopyToOutputDirectory="PreserveNewest" Condition="Exists('../../target/release/libcertael_c_api.dylib')" />
     <None Include="../../target/release/libcertael_c_api.so" Link="libcertael_c_api.so"

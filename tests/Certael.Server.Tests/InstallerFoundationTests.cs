@@ -103,6 +103,9 @@ public sealed class InstallerFoundationTests
                 ".certael", "secrets", "coordinator-postgres-password"),
                 TestContext.Current.CancellationToken);
             Assert.Equal(64, postgresPassword.Length);
+            Assert.Equal(64, values["CERTAEL_CLICKHOUSE_PASSWORD"].Length);
+            Assert.NotEqual(postgresPassword, values["CERTAEL_CLICKHOUSE_PASSWORD"]);
+            Assert.DoesNotContain(values["CERTAEL_CLICKHOUSE_PASSWORD"], stdout.ToString(), StringComparison.Ordinal);
             Assert.NotEqual(postgresPassword, coordinatorPassword);
             Assert.DoesNotContain("CERTAEL_POSTGRES_PASSWORD=", environment,
                 StringComparison.Ordinal);
@@ -280,6 +283,48 @@ public sealed class InstallerFoundationTests
         Assert.Equal(publicKey, ring.Active("release-desktop", now).PublicKey);
         Assert.Throws<ConfigurationException>(() => SuiteTrustStoreCodec.Decode(
             "{\"keys\":[{\"key_id\":\"bad\",\"public_key_hex\":\"00\",\"not_before_unix\":1,\"not_after_unix\":2,\"revoked\":false}]}"u8));
+    }
+
+    [Fact]
+    public async Task HybridSuiteSigningRoundTripsThroughCliAndInstaller()
+    {
+        Assert.SkipUnless(MLDsa.IsSupported, "ML-DSA is unavailable");
+        string dir = Directory.CreateTempSubdirectory("certael-suite-").FullName;
+        try
+        {
+            string At(string name) => Path.Combine(dir, name);
+            using var log = new StringWriter();
+            Task<int> Run(params string[] args) => certaelcli::CertaelCli.RunAsync(args, log, log);
+            var now = DateTimeOffset.UtcNow;
+            var token = TestContext.Current.CancellationToken;
+            await File.WriteAllBytesAsync(At("manifest"), CertaelSuiteManifestCodec.Encode(
+                Manifest(now, [Component("runtime", "1.0.0")]), now), token);
+            Assert.Equal(0, await Run("pq-key", "generate", At("seed"), At("public")));
+            if (!OperatingSystem.IsWindows())
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(At("seed")));
+            Assert.NotEqual(0, await Run("pq-key", "generate", At("other"), At("public")));
+            Assert.False(File.Exists(At("other")));
+            Assert.Equal(0, await Run("suite", "generate-release-key", "suite-2", At("ed"), At("trust"),
+                now.AddDays(90).ToString("O"), At("public")));
+            Assert.Equal(0, await Run("suite", "sign", At("manifest"), At("ed"), "suite-2", At("signed"), At("seed")));
+            Assert.Equal(0, await Run("suite", "verify", At("signed"), At("trust")));
+            var ring = await SuiteTrustStoreCodec.LoadAsync(At("trust"), token);
+            byte[] envelope = await File.ReadAllBytesAsync(At("signed"), token);
+            Assert.Equal("1.0.0", SignedSuiteManifestCodec.Verify(envelope, ring, now).SuiteVersion);
+            var signed = JsonSerializer.Deserialize<SignedSuiteManifest>(envelope)!;
+            Assert.Equal(2u, signed.SchemaVersion);
+            foreach (int index in new[] { 0, 64 })
+            {
+                byte[] bytes = Convert.FromBase64String(signed.SignatureBase64);
+                bytes[index] ^= 1;
+                Assert.Throws<CryptographicException>(() => SignedSuiteManifestCodec.Verify(
+                    SignedSuiteManifestCodec.Encode(signed with { SignatureBase64 = Convert.ToBase64String(bytes) }),
+                    ring, now));
+            }
+            Assert.Equal(0, await Run("suite", "sign", At("manifest"), At("ed"), "suite-2", At("legacy")));
+            Assert.NotEqual(0, await Run("suite", "verify", At("legacy"), At("trust")));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 
     [Fact]

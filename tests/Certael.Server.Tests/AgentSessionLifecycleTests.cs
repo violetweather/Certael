@@ -28,6 +28,27 @@ public sealed class AgentSessionLifecycleTests
         Assert.Equal(AgentReportDecision.Accepted, service.Submit(chained, now));
     }
 
+    [Theory]
+    [InlineData("changed", "degraded")]
+    [InlineData("unavailable", "healthy")]
+    public void ContentEvidenceKeepsChangedStateButReadErrorsCanRecover(string first, string expected)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        using Key key = Key.Create(SignatureAlgorithm.Ed25519);
+        var service = new InMemoryAgentSessionLifecycle(new AgentReportVerifier(), new FixedTimeProvider(now));
+        service.Register(new VerifiedAgentSession("agent", "tenant", "game", "prod", "player",
+            "match", "build", key.PublicKey.Export(KeyBlobFormat.RawPublicKey), 0, new byte[32],
+            now.AddMinutes(5), "server"));
+        var report = Sign(key, service.IssueChallenge("agent").Nonce, 1, new byte[32], now,
+            new AgentObservation("game.content", first));
+        Assert.Equal(AgentReportDecision.Accepted, service.Submit(report, now));
+        Assert.Equal("degraded", service.Health("agent", now).State);
+        var next = Sign(key, service.IssueChallenge("agent").Nonce, 2, AgentReportCodec.Digest(report), now,
+            new AgentObservation("game.content", "matched"));
+        Assert.Equal(AgentReportDecision.Accepted, service.Submit(next, now));
+        Assert.Equal(expected, service.Health("agent", now).State);
+    }
+
     [Fact]
     public void ConcurrentDuplicateSubmissionCommitsOnce()
     {
@@ -58,10 +79,10 @@ public sealed class AgentSessionLifecycleTests
     }
 
     private static AgentIntegrityReport Sign(Key key, byte[] challenge, ulong sequence,
-        byte[] previous, DateTimeOffset now)
+        byte[] previous, DateTimeOffset now, params AgentObservation[] evidence)
     {
         var unsigned = new AgentIntegrityReport(1, "agent", sequence, challenge,
-            now.ToUnixTimeSeconds(), "build", new byte[32], [], previous, []);
+            now.ToUnixTimeSeconds(), "build", new byte[32], evidence, previous, []);
         byte[] signed = "certael.agent.report.v1\0"u8.ToArray()
             .Concat(AgentReportCodec.EncodeSigned(unsigned)).ToArray();
         return unsigned with { Signature = SignatureAlgorithm.Ed25519.Sign(key, signed) };

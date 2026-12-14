@@ -11,7 +11,9 @@ WORKDIR /src
 COPY . .
 RUN dotnet publish backend/Certael.Console.Bff/Certael.Console.Bff.csproj -c Release -o /out -p:BuildConsole=false
 COPY --from=console-build /src/console/dist /out/wwwroot
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:1fa23fc4872d95fd71c2833ebe65d7e84a43b2d51a31d119516852f13d9505a7
+# Alpine ships OpenSSL 3.5, which .NET needs for ML-DSA signatures and the hybrid
+# X25519MLKEM768 TLS key exchange. Ubuntu 24.04 images ship OpenSSL 3.0 (neither).
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine@sha256:21c3f9798416cba4c0576a947c286231cb71ea2884896cb968253f5c9668f930
 ARG SOURCE_REVISION=unknown
 LABEL org.opencontainers.image.source="https://github.com/violetweather/Certael" \
       org.opencontainers.image.revision="$SOURCE_REVISION" \

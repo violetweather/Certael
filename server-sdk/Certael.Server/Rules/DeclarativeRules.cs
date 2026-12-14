@@ -109,8 +109,13 @@ public sealed class DeclarativeRuleEvaluator(int maximumOperations = 256, int ma
     private static bool TryDecimal(object value, out decimal number)
     {
         if (value is float or double) throw new RuleEvaluationException("Floating-point values are prohibited in deterministic rules.");
-        return decimal.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture),
-            NumberStyles.Number, CultureInfo.InvariantCulture, out number);
+        if (value is byte or sbyte or short or ushort or int or uint or long or ulong or decimal)
+        {
+            number = Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+            return true;
+        }
+        number = 0;
+        return false;
     }
 
     private static object? ValidateConstant(object? value)

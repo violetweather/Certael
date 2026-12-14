@@ -1,5 +1,7 @@
 # Operator console setup
 
+Move the UI and BFF from 0.4.0-alpha.4 to 0.5.0-alpha.1 together after [the API reaches 028](platform-upgrade.md#3-bring-the-workers-back). Verify sign-in, a direct case link, authorized navigation, return to the console and sign-out in a clean browser.
+
 This guide covers the React investigation console in `console/` and its ASP.NET
 Core backend-for-frontend (BFF) in `backend/Certael.Console.Bff/`.
 
@@ -170,7 +172,7 @@ TokenExchange__Endpoint=https://identity.example.com/oauth/token
 TokenExchange__ClientId=certael-console-obo
 TokenExchange__ClientSecret=<secret-manager reference>
 TokenExchange__Audience=certael-api
-TokenExchange__Scopes=evidence:read cases:read cases:write cases:act privacy:export
+TokenExchange__Scopes=evidence:read cases:read cases:write cases:act privacy:export overview:read economy:read agent-policies:read agent-builds:read configurations:read sessions:read audit:read notifications:read player-reports:read player-reports:triage tenancy:read compatibility:read
 Core__BaseUrl=https://certael-api.internal:8080
 Core__Audience=certael-api
 WorkloadIdentity__CertificatePath=/run/secrets/console-bff.pfx

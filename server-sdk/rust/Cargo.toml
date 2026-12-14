@@ -1,0 +1,15 @@
+[package]
+name = "certael-server"
+description = "Authoritative game-server SDK for Certael: envelope verification, session binding, and atomic action handling"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version = "1.85"
+
+[dependencies]
+certael-core = { path = "../../runtime/certael-core" }
+serde.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+uuid.workspace = true

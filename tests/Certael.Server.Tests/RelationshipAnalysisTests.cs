@@ -6,6 +6,22 @@ namespace Certael.Server.Tests;
 public sealed class RelationshipAnalysisTests
 {
     [Fact]
+    public void RepeatedResultDeliveryAndOrdinaryPartiesDoNotInflateFindings()
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        var baseline = new RelationshipBaseline("ranked", 4, 4, 80, 4);
+        var result = new RelationshipEventV1(Guid.NewGuid(), Guid.NewGuid(), "t", "g", "e",
+            RelationshipKind.Outcome, "a", "b", 1, now);
+        var repeated = Enumerable.Range(0, 5).Select(_ => result with { EventId = Guid.NewGuid() });
+        var party = Enumerable.Range(0, 6).Select(i => result with { EventId = Guid.NewGuid(),
+            AuthoritativeActionId = Guid.NewGuid(), Kind = i % 2 == 0 ? RelationshipKind.Match : RelationshipKind.Party });
+        Assert.Empty(RelationshipAnalyzer.Analyze(repeated.Concat(party), now, baseline));
+        var distinct = Enumerable.Range(0, 5).Select(_ => result with { EventId = Guid.NewGuid(),
+            AuthoritativeActionId = Guid.NewGuid() });
+        Assert.Contains(RelationshipAnalyzer.Analyze(distinct, now, baseline), f => f.RuleId == "opponent-imbalance");
+    }
+
+    [Fact]
     public void CanonicalCodecRoundTripsAndRejectsUnknownOrTrailingFields()
     {
         RelationshipEventV1 value = Edge(1, RelationshipKind.Trade, "a", "b", 10);
@@ -162,4 +178,22 @@ public sealed class RelationshipAnalysisTests
     private static RelationshipProtectionProfile Profile() => new(
         "relationship", "1.0.0", "tenant", "game", "prod", [7, 30, 90],
         4, 3, 80, 5, DateTimeOffset.Parse("2026-08-18T00:00:00Z"));
+
+    [Fact]
+    public void HybridRelationshipProfilesRequireBothSignatureHalves()
+    {
+        Assert.SkipUnless(Certael.Server.Cryptography.HybridSignature.IsSupported, "This platform has no ML-DSA support.");
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using MLDsa postQuantum = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
+        var keys = new Dictionary<string, ECDsa> { ["k"] = key };
+        var postQuantumKeys = new Dictionary<string, MLDsa> { ["k"] = postQuantum };
+        DateTimeOffset now = DateTimeOffset.Parse("2026-07-18T00:00:00Z");
+        SignedRelationshipProtectionProfile hybrid = new RelationshipProtectionProfileSigner(key, "k", postQuantum)
+            .Sign(Profile());
+        SignedRelationshipProtectionProfile classical = new RelationshipProtectionProfileSigner(key, "k").Sign(Profile());
+        Assert.Equal(Profile().ProfileId, RelationshipProtectionProfileSigner.Verify(hybrid, keys, now,
+            postQuantumKeys).ProfileId);
+        Assert.Throws<EconomyEventException>(() => RelationshipProtectionProfileSigner.Verify(
+            classical, keys, now, postQuantumKeys));
+    }
 }

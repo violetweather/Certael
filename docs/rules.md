@@ -1,5 +1,7 @@
 # Custom game rules
 
+When moving rules from Core 0.4.0-alpha.4 to 0.5.0-alpha.1, keep numeric thresholds unquoted. Quoted scalars remain text. Recompile, re-sign and shadow-test affected packs before promotion. Follow the [rollout order](platform-upgrade.md).
+
 Certael rules express game invariants, not guesses about whether a player looks
 human. A strong rule compares a typed request with authoritative state: available
 currency, inventory revision, cooldown, ownership, turn, position limits, race
