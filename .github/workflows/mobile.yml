@@ -1,0 +1,30 @@
+name: Mobile packaging
+on:
+  pull_request:
+    paths:
+      - .github/actions/build-mobile/**
+      - .github/workflows/mobile.yml
+      - .github/workflows/release.yml
+      - engines/godot/SConstruct
+      - build/dependencies.env
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            family: android
+          - os: macos-15
+            family: ios
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/build-mobile
+        with:
+          family: ${{ matrix.family }}
