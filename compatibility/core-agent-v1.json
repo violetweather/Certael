@@ -8,7 +8,7 @@
   "action_protocol_version": 1,
   "agent_protocol_version": 1,
   "agent_probe_abi_version": 1,
-  "pinned_agent_source_commit": "345f0b5c88f36a7012a4edb7ad3ba0eac07aa29c",
+  "pinned_agent_source_commit": "2e8bc0f106edf8596580f22c97600320cb1a8a76",
   "certified_engines": {
     "godot": "4.8",
     "unity": "6000.3.16f1",

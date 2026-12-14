@@ -492,7 +492,7 @@ jobs:
           CERTAEL_TENANT_ID: ci
           CERTAEL_CLICKHOUSE_PASSWORD: ci-only
           CERTAEL_DEV_POSTGRES_PASSWORD: ci-only
-          CERTAEL_DEV_POSTGRES_CONNECTION_STRING: Host=postgres;Username=certael;Password=ci-only
+          CERTAEL_DEV_POSTGRES_CONNECTION_STRING: Host=postgres
           CERTAEL_POSTGRES_CONNECTION_STRING: Host=postgres
           CERTAEL_COORDINATOR_POSTGRES_CONNECTION_STRING: Host=postgres
           CERTAEL_COORDINATOR_CLIENT_CA_FILE: ca.pem

@@ -2,7 +2,7 @@
 
 Certael is an open-source, cross-engine anti-cheat foundation for authoritative
 online games. It gives Godot, Unity, and Unreal projects one secure action
-protocol, a memory-safe native client runtime, a .NET server SDK, portable game
+protocol, a memory-safe native client runtime, server SDKs in six languages, portable game
 rules, and a self-hosted control plane.
 
 > The client requests. The authoritative server decides and commits.
@@ -10,6 +10,22 @@ rules, and a self-hosted control plane.
 Certael is designed for inventories, economies, movement, progression, social
 systems, racing, card games, strategy games, and shooters. It does not depend on
 genre-specific heuristics.
+
+## Core 0.5.0-alpha.1
+
+[Core downloads and checksums](https://github.com/violetweather/Certael/releases/tag/v0.5.0-alpha.1) ·
+[Desktop Agent](https://github.com/violetweather/Certael-Agent/releases/tag/v0.5.0-alpha.1) ·
+[Release notes](CHANGELOG.md)
+
+- Operators can review [player reports](docs/player-reports.md), manage
+  tenants, inspect sessions and configure [notifications](docs/notifications.md)
+  in the [console](console/README.md).
+- [Server SDKs](docs/server-sdks.md) cover .NET, TypeScript and JavaScript
+  on Node.js, Rust, Go, Java and Python. The [engine guide](docs/engine-support.md)
+  distinguishes desktop support from mobile and web builds.
+- [Deployment](docs/production-deployment.md) covers Helm, Terraform,
+  monitoring and recovery. [Hybrid signatures](docs/post-quantum.md) require
+  explicit key configuration. Platform identity adapters do not imply console certification.
 
 ## Upgrade to 0.5.0-alpha.1
 
@@ -19,6 +35,7 @@ genre-specific heuristics.
 
 1. Rehearse a backup restore. Finish matches and drain old session writers.
 2. Update Core first. The API advances PostgreSQL from 025 through 028.
+   Apply coordinator migration 003 separately if you use multiple regions.
    Check readiness before restarting workers and the console.
 3. Replace the SDK and complete engine package. Sign the new game export.
    Update the optional Agent at the same location and test a fresh match.
@@ -171,12 +188,12 @@ challenges and verifies reports. Competitive modes can set
 |---|---|
 | `runtime/` | Rust session/action core and stable C ABI |
 | `engines/` | Godot, Unity, and Unreal adapters |
-| `server-sdk/` | Authoritative .NET action and rule SDK |
+| `server-sdk/` | Server SDKs for .NET, Node.js, Rust, Go, Java and Python |
 | `backend/` | ASP.NET Core API and persistence adapters |
 | `protocol/` | Canonical Protobuf contracts |
 | `rules/` | Rule-pack examples |
 | `cli/` | Rule and build-manifest tooling |
-| `deploy/` | Local deployment profile |
+| `deploy/` | Compose, Helm, Terraform and monitoring |
 | `tests/` | Security, persistence, adapter, and conformance tests |
 
 ## Project status
