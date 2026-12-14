@@ -1,0 +1,82 @@
+name: Build native mobile runtime and Godot adapter
+description: Build the pinned Certael release inputs on the matching hosted runner
+inputs:
+  family:
+    description: android or ios
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+      with:
+        toolchain: 1.97.0
+        targets: ${{ inputs.family == 'android' && 'aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android' || 'aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios' }}
+    - name: Prepare pinned godot-cpp dependency
+      shell: bash
+      run: |
+        set -euo pipefail
+        source build/dependencies.env
+        git clone --filter=blob:none "$GODOT_CPP_REPOSITORY" engines/godot/godot-cpp
+        git -C engines/godot/godot-cpp fetch --depth 1 origin "$GODOT_CPP_COMMIT"
+        git -C engines/godot/godot-cpp checkout --detach "$GODOT_CPP_COMMIT"
+        test "$(git -C engines/godot/godot-cpp rev-parse HEAD)" = "$GODOT_CPP_COMMIT"
+        venv="$RUNNER_TEMP/certael-mobile-env"
+        python3 -m venv "$venv"
+        "$venv/bin/python" -m pip install "scons==$SCONS_VERSION"
+        echo "$venv/bin" >> "$GITHUB_PATH"
+    - name: Build Android runtime and Godot adapter
+      if: inputs.family == 'android'
+      shell: bash
+      run: |
+        set -euo pipefail
+        export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+        cargo install cargo-ndk --locked --version 3.5.4
+        cargo ndk --platform 24 -t arm64-v8a -t armeabi-v7a -t x86_64 -o out/android/jniLibs \
+          build --locked --release -p certael-c-api
+        root="artifacts/certael-native-android"
+        mkdir -p "$root/include" "$root/lib"
+        cp runtime/certael-c-api/include/certael.h runtime/certael-c-api/include/certael.hpp "$root/include/"
+        cp -R out/android/jniLibs/. "$root/lib/"
+        for pair in arm64-v8a:aarch64-linux-android armeabi-v7a:armv7-linux-androideabi x86_64:x86_64-linux-android; do
+          abi="${pair%%:*}"; triple="${pair##*:}"
+          cp "target/$triple/release/libcertael_c_api.a" "$root/lib/$abi/"
+        done
+        cp LICENSE "$root/LICENSE"
+        printf '%s\n' "$GITHUB_SHA" > "$root/SOURCE_COMMIT"
+        mkdir -p artifacts/certael-godot-android
+        cd engines/godot
+        for pair in arm64:aarch64-linux-android x86_64:x86_64-linux-android; do
+          arch="${pair%%:*}"; triple="${pair##*:}"
+          CERTAEL_NATIVE_DIR="$GITHUB_WORKSPACE/target/$triple/release" \
+            scons platform=android arch="$arch" target=template_release -j2
+        done
+        cp addons/certael/bin/libcertael.android.* "$GITHUB_WORKSPACE/artifacts/certael-godot-android/"
+    - name: Build iOS runtime and Godot adapter
+      if: inputs.family == 'ios'
+      shell: bash
+      run: |
+        set -euo pipefail
+        for triple in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+          cargo build --locked --release -p certael-c-api --target "$triple"
+        done
+        root="artifacts/certael-native-ios"
+        mkdir -p "$root/include" "$root/lib/ios" "$root/lib/ios-simulator" "$root/headers"
+        cp runtime/certael-c-api/include/certael.h runtime/certael-c-api/include/certael.hpp "$root/include/"
+        cp runtime/certael-c-api/include/certael.h "$root/headers/"
+        cp target/aarch64-apple-ios/release/libcertael_c_api.a "$root/lib/ios/"
+        lipo -create target/aarch64-apple-ios-sim/release/libcertael_c_api.a \
+          target/x86_64-apple-ios/release/libcertael_c_api.a -output "$root/lib/ios-simulator/libcertael_c_api.a"
+        xcodebuild -create-xcframework \
+          -library "$root/lib/ios/libcertael_c_api.a" -headers "$root/headers" \
+          -library "$root/lib/ios-simulator/libcertael_c_api.a" -headers "$root/headers" \
+          -output "$root/CertaelCApi.xcframework"
+        rm -rf "$root/headers"
+        cp LICENSE "$root/LICENSE"
+        printf '%s\n' "$GITHUB_SHA" > "$root/SOURCE_COMMIT"
+        mkdir -p artifacts/certael-godot-ios
+        cd engines/godot
+        CERTAEL_NATIVE_DIR="$GITHUB_WORKSPACE/target/aarch64-apple-ios/release" \
+          scons platform=ios arch=arm64 target=template_release -j2
+        xcodebuild -create-xcframework \
+          -library addons/certael/bin/libcertael.ios.template_release.arm64.dylib \
+          -output "$GITHUB_WORKSPACE/artifacts/certael-godot-ios/libcertael.ios.template_release.xcframework"
