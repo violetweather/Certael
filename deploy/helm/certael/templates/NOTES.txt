@@ -1,0 +1,28 @@
+Certael {{ .Chart.AppVersion }} is installed as release "{{ .Release.Name }}".
+
+Before game servers connect, confirm that these Secrets exist in {{ .Release.Namespace }}:
+  - {{ .Values.connectionStrings.existingSecret }} (keys: postgres, redis)
+  - {{ .Values.api.tlsSecret }} (kubernetes.io/tls for Kestrel)
+  - {{ .Values.api.keysSecret }} (signing keys, trust keys, compatibility manifest)
+{{- if .Values.console.enabled }}
+  - {{ .Values.console.secret }} (oidc-client-secret, exchange-client-secret, workload.pfx)
+{{- end }}
+{{- if .Values.eventWorker.notifications.enabled }}
+  - {{ .Values.eventWorker.notifications.secret }} (webhook URL files and signing secrets)
+{{- end }}
+{{- if .Values.backup.enabled }}
+  - {{ .Values.backup.secret }} (postgres-url)
+{{- end }}
+
+The API terminates mTLS itself. Expose it only at layer 4:
+  kubectl -n {{ .Release.Namespace }} get service {{ include "certael.fullname" . }}-api
+
+Check readiness:
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "certael.fullname" . }}-api
+
+For the 0.4.0-alpha.4 to 0.5.0-alpha.1 upgrade, confirm the Core journal
+advanced from 025 through 028 and the workers can read existing data.
+{{- if .Values.coordinator.enabled }}
+Check tenant certificate bindings and migration 003 in the separate control database.
+{{- end }}
+Follow docs/platform-upgrade.md and docs/production-deployment.md before admitting traffic.

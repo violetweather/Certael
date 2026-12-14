@@ -1,5 +1,12 @@
 # Acceptance status
 
+The [0.5.0-alpha.1 upgrade](platform-upgrade.md) from Core 0.4.0-alpha.4 includes a [client integrity trial](client-integrity.md) in staging. Hardware trials, independent review and legitimate-player impact measurements remain open.
+
+Local 0.5.0-alpha.1 evidence includes the [Godot visibility trial](gameplay-checks.md),
+Linux package tests and [component measurements](../benchmarks/README.md).
+The default local path fell below 25,000 actions per second. An optional prepared-session run reached 26,958 on this host. Distributed
+load, the 24-hour soak, independent review and platform approvals remain open.
+
 This file records evidence, not aspirations. An item is complete only when the
 listed verification exists and passes in CI on every supported platform.
 

@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -19,6 +20,16 @@ internal static class CertaelCli
                 ["rules", "validate", string input] => await ValidateRules(input, output),
                 ["rules", "sign", string input, string privateKey, string keyId, string destination] =>
                     await SignRules(input, privateKey, keyId, destination, output),
+                ["rules", "sign", string input, string privateKey, string keyId, string destination,
+                    string postQuantumKey] => await SignRules(input, privateKey, keyId, destination,
+                        output, postQuantumKey),
+                ["pq-key", "generate", string privateKey, string publicKey] =>
+                    await GeneratePostQuantumKey(privateKey, publicKey, output),
+                ["agent-update","sign", string file, string version, string channel,
+                    string platform, string key, string custom] =>
+                    await SignAgentTarget(file, version, channel, platform, key, custom, output),
+                ["godot-content", string root, string profile] =>
+                    await GenerateGodotContent(root, profile, output),
                 ["manifest", "generate", string root, string destination] =>
                     await GenerateManifest(root, destination, output),
                 ["agent-build", "request", string root, string tenant, string game,
@@ -54,6 +65,12 @@ internal static class CertaelCli
                 ["suite", "generate-release-key", string keyId, string privateKey,
                     string trustStore, string expiresAt] => await GenerateSuiteReleaseKey(
                         keyId, privateKey, trustStore, expiresAt, output),
+                ["suite", "generate-release-key", string keyId, string privateKey,
+                    string trustStore, string expiresAt, string pqPublicKey] => await GenerateSuiteReleaseKey(
+                        keyId, privateKey, trustStore, expiresAt, output, pqPublicKey),
+                ["suite", "sign", string manifest, string privateKey, string keyId,
+                    string destination, string pqPrivateKey] => await SignSuite(manifest, privateKey, keyId,
+                        destination, output, pqPrivateKey),
                 ["suite", "sign", string manifest, string privateKey, string keyId,
                     string destination] => await SignSuite(manifest, privateKey, keyId,
                         destination, output),
@@ -93,7 +110,7 @@ internal static class CertaelCli
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or CryptographicException or RulePackValidationException or ArgumentException
-            or FormatException or JsonException or ConfigurationException)
+            or FormatException or JsonException or ConfigurationException or PlatformNotSupportedException)
         {
             await error.WriteLineAsync($"error: {exception.Message}");
             return 2;
@@ -109,12 +126,14 @@ internal static class CertaelCli
     }
 
     private static async Task<int> SignRules(string input, string keyPath, string keyId,
-        string destination, TextWriter output)
+        string destination, TextWriter output, string? postQuantumKeyPath = null)
     {
         RulePackDocument document = new RulePackYamlParser().Parse(await File.ReadAllTextAsync(input));
         using ECDsa key = ECDsa.Create();
         key.ImportFromPem(await File.ReadAllTextAsync(keyPath));
-        SignedRulePack signed = new RulePackCompiler(key, keyId).CompileAndSign(document);
+        // With a post-quantum key the pack carries a hybrid ECDSA + ML-DSA signature.
+        using MLDsa? postQuantumKey = HybridSignature.LoadKeyFile(postQuantumKeyPath);
+        SignedRulePack signed = new RulePackCompiler(key, keyId, postQuantumKey).CompileAndSign(document);
         var envelope = new SignedRulePackEnvelope(
             document.PackId, document.Version, keyId,
             Convert.ToBase64String(signed.CanonicalDocument), Convert.ToHexString(signed.Digest).ToLowerInvariant(),
@@ -149,6 +168,56 @@ internal static class CertaelCli
         await WriteAtomic(destination, JsonSerializer.SerializeToUtf8Bytes(manifest,
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true }));
         await output.WriteLineAsync($"manifested {files.Length} files");
+        return 0;
+    }
+
+    private static async Task<int> SignAgentTarget(string file, string version,
+        string channel, string platform, string key, string destination, TextWriter output)
+    {
+        var info = new FileInfo(file);
+        if (!info.Exists || info.LinkTarget != null || info.Length == 0
+            || new[] { info.Name, version, channel, platform }.Any(v => v.Length is 0 or > 128
+                || v is "." or ".." || !v.All(x => char.IsAsciiLetterOrDigit(x) || x is '-' or '_' or '.')))
+            throw new ArgumentException("Invalid Agent target metadata.");
+        using var pq = HybridSignature.LoadKeyFile(key);
+        if (pq is null || pq.Algorithm.Name != MLDsaAlgorithm.MLDsa65.Name)
+            throw new ArgumentException("Expected an ML-DSA-65 private key.");
+        using var stream = info.OpenRead();
+        string sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream));
+        var message = System.Text.Encoding.ASCII.GetBytes(
+            $"certael.agent.target.v1\0{info.Name}\0{version}\0{channel}\0{platform}\0{sha}");
+        var custom = new { version, channel, platform,
+            ml_dsa_65 = Convert.ToHexStringLower(pq.SignData(message)) };
+        await WriteExclusive(destination, JsonSerializer.SerializeToUtf8Bytes(custom), privateMaterial:false);
+        await output.WriteLineAsync($"Prepared TUF custom fields for {info.Name} ({sha})");
+        return 0;
+    }
+
+    private static async Task<int> GenerateGodotContent(string rootPath, string profile, TextWriter output)
+    {
+        if (profile is not ("casual" or "ranked" or "tournament"))
+            throw new ArgumentException("Choose casual, ranked or tournament.");
+        var root = new DirectoryInfo(Path.GetFullPath(rootPath));
+        if (!root.Exists || root.LinkTarget != null) throw new IOException("Invalid export root.");
+        var packs = new DirectoryInfo(Path.Combine(root.FullName, "content"));
+        if (!packs.Exists || packs.LinkTarget != null) throw new IOException("Create the content directory first.");
+        var inventory = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in packs.EnumerateFileSystemInfos())
+        {
+            var name = file.Name;
+            if (file is not FileInfo || file.LinkTarget != null || name.Length is < 5 or > 100
+                || !name.EndsWith(".pck", StringComparison.Ordinal) || !char.IsAsciiLetterOrDigit(name[0])
+                || !name[..^4].All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_')
+                || !names.Add(name) || inventory.Count >= 128
+                || (profile != "casual" && name.StartsWith("mod-",StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException("Invalid pack or unexpected content for this profile.");
+            using var stream = File.OpenRead(file.FullName);
+            inventory.Add(name, Convert.ToHexStringLower(SHA256.HashData(stream)));
+        }
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(new { schema = 1, profile, packs = inventory });
+        await WriteAtomic(Path.Combine(root.FullName,"certael-content.json"), json);
+        await output.WriteLineAsync($"profile={profile} packs={inventory.Count} sha256={Convert.ToHexStringLower(SHA256.HashData(json))}");
         return 0;
     }
 
@@ -281,8 +350,10 @@ internal static class CertaelCli
     }
 
     private static async Task<int> SignSuite(string manifestPath, string privateKeyPath,
-        string keyId, string destination, TextWriter output)
+        string keyId, string destination, TextWriter output, string? pqPath = null)
     {
+        using MLDsa? pq = pqPath is null ? null : HybridSignature.LoadKeyFile(pqPath)
+            ?? throw new ArgumentException("Expected an ML-DSA-65 signing key.");
         CertaelSuiteManifest validated = CertaelSuiteManifestCodec.Decode(
             await File.ReadAllBytesAsync(manifestPath), DateTimeOffset.UtcNow);
         byte[] manifest = CertaelSuiteManifestCodec.Encode(validated);
@@ -291,7 +362,7 @@ internal static class CertaelCli
         {
             using Key key = Key.Import(SignatureAlgorithm.Ed25519, privateKey,
                 KeyBlobFormat.RawPrivateKey);
-            SignedSuiteManifest signed = SignedSuiteManifestCodec.Sign(manifest, key, keyId);
+            SignedSuiteManifest signed = SignedSuiteManifestCodec.Sign(manifest, key, keyId, pq);
             await WriteAtomic(destination, SignedSuiteManifestCodec.Encode(signed));
         }
         finally { CryptographicOperations.ZeroMemory(privateKey); }
@@ -328,13 +399,7 @@ internal static class CertaelCli
     private static async Task<int> VerifySuite(string envelopePath, string trustStorePath,
         TextWriter output)
     {
-        CompatibilityTrustStore source = JsonSerializer.Deserialize<CompatibilityTrustStore>(
-            await File.ReadAllBytesAsync(trustStorePath), JsonOptions())
-            ?? throw new ArgumentException("Suite trust store is empty.");
-        var ring = new SuiteVerificationKeyRing(source.Keys.Select(key => new SuiteVerificationKey(
-            key.KeyId, Convert.FromHexString(key.PublicKeyHex),
-            DateTimeOffset.FromUnixTimeSeconds(key.NotBeforeUnix),
-            DateTimeOffset.FromUnixTimeSeconds(key.NotAfterUnix), key.Revoked)));
+        SuiteVerificationKeyRing ring = await LoadSuiteTrustStore(trustStorePath);
         CertaelSuiteManifest manifest = SignedSuiteManifestCodec.Verify(
             await File.ReadAllBytesAsync(envelopePath), ring, DateTimeOffset.UtcNow);
         await output.WriteLineAsync($"verified suite {manifest.SuiteVersion} ({manifest.Components.Count} components)");
@@ -471,13 +536,7 @@ internal static class CertaelCli
 
     private static async Task<SuiteVerificationKeyRing> LoadSuiteTrustStore(string trustStorePath)
     {
-        CompatibilityTrustStore source = JsonSerializer.Deserialize<CompatibilityTrustStore>(
-            await File.ReadAllBytesAsync(trustStorePath), JsonOptions())
-            ?? throw new ArgumentException("Suite trust store is empty.");
-        return new SuiteVerificationKeyRing(source.Keys.Select(key => new SuiteVerificationKey(
-            key.KeyId, Convert.FromHexString(key.PublicKeyHex),
-            DateTimeOffset.FromUnixTimeSeconds(key.NotBeforeUnix),
-            DateTimeOffset.FromUnixTimeSeconds(key.NotAfterUnix), key.Revoked)));
+        return await SuiteTrustStoreCodec.LoadAsync(trustStorePath, CancellationToken.None);
     }
 
     private static List<string> ComponentsFor(CertaelEngine engine,
@@ -559,8 +618,12 @@ internal static class CertaelCli
 
     private static async Task<int> GenerateSuiteReleaseKey(string keyId,
         string privateKeyPath, string trustStorePath, string expiresAtText,
-        TextWriter output)
+        TextWriter output, string? pqPath = null)
     {
+        using MLDsa? pq = pqPath is null ? null : HybridSignature.LoadKeyFile(pqPath)
+            ?? throw new ArgumentException("Expected an ML-DSA-65 public key.");
+        if (pq is not null && pq.Algorithm != MLDsaAlgorithm.MLDsa65)
+            throw new ArgumentException("Suite signing requires ML-DSA-65.");
         if (string.IsNullOrWhiteSpace(keyId) || keyId.Length > 128
             || keyId.Any(character => !char.IsAsciiLetterOrDigit(character)
                 && character is not '.' and not '_' and not '-'))
@@ -575,20 +638,12 @@ internal static class CertaelCli
             new KeyCreationParameters { ExportPolicy = KeyExportPolicies.AllowPlaintextExport });
         byte[] privateKey = key.Export(KeyBlobFormat.RawPrivateKey);
         byte[] publicKey = key.PublicKey.Export(KeyBlobFormat.RawPublicKey);
-        var trustStore = new
+        var trustStore = new SuiteTrustStore([new SuiteTrustStoreKey(keyId,
+            Convert.ToHexString(publicKey).ToLowerInvariant(), now.AddMinutes(-5).ToUnixTimeSeconds(),
+            expiresAt.ToUnixTimeSeconds(), false)
         {
-            keys = new[]
-            {
-                new
-                {
-                    key_id = keyId,
-                    public_key_hex = Convert.ToHexString(publicKey).ToLowerInvariant(),
-                    not_before_unix = now.AddMinutes(-5).ToUnixTimeSeconds(),
-                    not_after_unix = expiresAt.ToUnixTimeSeconds(),
-                    revoked = false
-                }
-            }
-        };
+            MlDsa65PublicKeyBase64 = pq is null ? null : Convert.ToBase64String(pq.ExportMLDsaPublicKey())
+        }]);
         try
         {
             await WriteExclusive(privateKeyPath, privateKey, privateMaterial: true);
@@ -711,17 +766,47 @@ internal static class CertaelCli
         string temporary = full + ".tmp-" + Guid.NewGuid().ToString("N");
         try
         {
-            await File.WriteAllBytesAsync(temporary, content);
+            await WriteExclusive(temporary, content, privateMaterial: true);
             File.Move(temporary, full, true);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
+    private static async Task<int> GeneratePostQuantumKey(string privateKeyPath, string publicKeyPath,
+        TextWriter output)
+    {
+        if (!HybridSignature.IsSupported)
+            throw new PlatformNotSupportedException(
+                "This platform has no ML-DSA support. Use Windows 11, Windows Server 2025, or Linux with OpenSSL 3.5 or later.");
+        if (File.Exists(privateKeyPath) || File.Exists(publicKeyPath)
+            || Path.GetFullPath(privateKeyPath) == Path.GetFullPath(publicKeyPath))
+            throw new ArgumentException("Choose distinct, unused private and public key paths.");
+        using MLDsa key = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
+        byte[] seed = System.Text.Encoding.ASCII.GetBytes(HybridSignature.ExportPrivateSeedPem(key));
+        try
+        {
+            await WriteExclusive(privateKeyPath, seed, privateMaterial: true);
+            try
+            {
+                await WriteExclusive(publicKeyPath, System.Text.Encoding.ASCII.GetBytes(
+                    HybridSignature.ExportPublicKeyPem(key)), privateMaterial: false);
+            }
+            catch { File.Delete(privateKeyPath); throw; }
+        }
+        finally { CryptographicOperations.ZeroMemory(seed); }
+        await output.WriteLineAsync($"generated ML-DSA-65 key: private {privateKeyPath}, public {publicKeyPath}");
+        await output.WriteLineAsync($"raw public key (base64): {Convert.ToBase64String(key.ExportMLDsaPublicKey())}");
+        return 0;
+    }
+
     private static int Usage(TextWriter error)
     {
         error.WriteLine("usage: certaelctl rules validate <pack.yaml>");
-        error.WriteLine("       certaelctl rules sign <pack.yaml> <private.pem> <key-id> <output.json>");
+        error.WriteLine("       certaelctl rules sign <pack.yaml> <private.pem> <key-id> <output.json> [ml-dsa-private.pem]");
+        error.WriteLine("       certaelctl pq-key generate <ml-dsa-private.pem> <ml-dsa-public.pem>");
         error.WriteLine("       certaelctl manifest generate <root> <output.json>");
+        error.WriteLine("       certaelctl agent-update sign <file> <version> <channel> <platform> <private.pem> <custom.json>");
+        error.WriteLine("       certaelctl godot-content <export-root> <casual|ranked|tournament>");
         error.WriteLine("       certaelctl agent-build request <root> <tenant> <game> <environment> <build> <godot|unity|unreal|native> <adapter-version> <core-sdk-version> <expires-at> <reason> <output.json>");
         error.WriteLine("       certaelctl agent-key generate-development <key-id> <private.key> <trust-store.json>");
         error.WriteLine("       certaelctl compatibility generate-development-key <key-id> <private.key> <trust-store.json>");
@@ -732,8 +817,8 @@ internal static class CertaelCli
         error.WriteLine("       certaelctl deployment init <root> <release-tag> <tenant-id>");
         error.WriteLine("       certaelctl suite validate <suite.json>");
         error.WriteLine("       certaelctl suite generate-development-key <key-id> <private.key> <trust-store.json>");
-        error.WriteLine("       certaelctl suite generate-release-key <key-id> <private.key> <trust-store.json> <expires-at>");
-        error.WriteLine("       certaelctl suite sign <suite.json> <private.key> <key-id> <signed.json>");
+        error.WriteLine("       certaelctl suite generate-release-key <key-id> <private.key> <trust-store.json> <expires-at> [ml-dsa-65-public.pem]");
+        error.WriteLine("       certaelctl suite sign <suite.json> <private.key> <key-id> <signed.json> [ml-dsa-65-private.pem]");
         error.WriteLine("       certaelctl suite assemble <version> <issued-at> <expires-at> <release-base-uri> <definition.json> <suite.json>");
         error.WriteLine("       certaelctl suite verify <signed.json> <trust-store.json>");
         error.WriteLine("       certaelctl suite resolve <suite.json> <certael.yaml> <runtime-identifier>");

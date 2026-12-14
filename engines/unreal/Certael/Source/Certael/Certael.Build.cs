@@ -8,6 +8,7 @@ public class Certael : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
         string Native = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "Native"));
+        bool bHasAgentProbe = true;
         PublicIncludePaths.Add(Path.Combine(Native, "include"));
         if (Target.Platform == UnrealTargetPlatform.Win64)
         {
@@ -30,9 +31,24 @@ public class Certael : ModuleRules
             PublicAdditionalLibraries.Add(Path.Combine(Native, "Mac", Folder, "libcertael_c_api.a"));
             PublicAdditionalLibraries.Add(Path.Combine(Native, "Mac", Folder, "libcertael_agent_probe.a"));
         }
+        else if (Target.Platform == UnrealTargetPlatform.Android)
+        {
+            // Mobile has no Certael Agent: the probe is replaced by stubs that report
+            // CERTAEL_PROBE_UNSUPPORTED_PLATFORM. Server-side protection is unchanged.
+            PublicAdditionalLibraries.Add(Path.Combine(Native, "Android", "arm64-v8a", "libcertael_c_api.a"));
+            PublicSystemLibraries.Add("log");
+            bHasAgentProbe = false;
+        }
+        else if (Target.Platform == UnrealTargetPlatform.IOS)
+        {
+            PublicAdditionalLibraries.Add(Path.Combine(Native, "IOS", "libcertael_c_api.a"));
+            PublicFrameworks.Add("Security");
+            bHasAgentProbe = false;
+        }
         else
         {
-            throw new BuildException("Certael supports Win64, Linux, and macOS targets in this release.");
+            throw new BuildException("Certael supports Win64, Linux, macOS, Android, and iOS targets in this release.");
         }
+        PublicDefinitions.Add("WITH_CERTAEL_AGENT=" + (bHasAgentProbe ? "1" : "0"));
     }
 }

@@ -7,7 +7,8 @@ public enum CertaelEngine { None, Godot, Unity, Unreal, Native }
 public enum CertaelServerRuntime { DotNet, Node, Native, Custom }
 public enum CertaelDeploymentMode { Development, Staging, Production }
 public enum CertaelIdentityProvider { Auth0, Keycloak, Entra, GenericOidc, Development }
-public enum CertaelProvider { Steam, EpicOnlineServices, PlayFab, Agones, Custom }
+// New members are appended so existing numeric values never change.
+public enum CertaelProvider { Steam, EpicOnlineServices, PlayFab, Agones, Custom, Xbox, PlayStation, Nintendo }
 
 public sealed record CertaelProjectConfiguration
 {
@@ -74,6 +75,9 @@ public sealed record CertaelProjectConfiguration
                 CertaelProvider.EpicOnlineServices => "integration-eos",
                 CertaelProvider.PlayFab => "integration-playfab",
                 CertaelProvider.Agones => "integration-agones",
+                CertaelProvider.Xbox => "integration-xbox",
+                CertaelProvider.PlayStation => "integration-playstation",
+                CertaelProvider.Nintendo => "integration-nintendo",
                 _ => null
             };
             if (component is not null) result.Add(component);

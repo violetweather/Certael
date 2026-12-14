@@ -1,5 +1,7 @@
 # Session and action authorization
 
+When [moving from Core 0.4.0-alpha.4 to 0.5.0-alpha.1](platform-upgrade.md), issue fresh sessions only after the game server and API agree on the installed build and policy revision. Verify the workload certificate and synchronized server and database clocks before resuming admissions.
+
 Certael does not use a shared client secret or trust an initialization call. It
 establishes a narrowly bound session using a server-issued ticket and proof of
 possession, then signs every action with an ephemeral key.

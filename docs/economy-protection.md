@@ -1,5 +1,7 @@
 # Cross-session economy protection
 
+After [upgrading to 0.5.0-alpha.1](platform-upgrade.md), [settle each grant once](gameplay-checks.md#settle-rewards-once). Persist grant state, balances, action result and event in the same transaction. Include replayed deliveries and account-window changes in staging tests.
+
 Certael can evaluate authoritative ledger and item-lineage events across game
 sessions. This feature is disabled until an operator installs a trusted
 configuration-signing public key and uploads a signed economy profile.

@@ -202,10 +202,8 @@ public sealed class CertaelInstallerEngine(TimeProvider timeProvider)
         string temporary = target + ".certael-" + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            await File.WriteAllBytesAsync(temporary, operation.Content.ToArray(), cancellationToken);
+            await WriteNewFile(temporary, operation.Content.ToArray(), operation.Private, cancellationToken);
             File.Move(temporary, target, overwrite: operation.Overwrite);
-            if (operation.Private && !OperatingSystem.IsWindows())
-                File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
         return entry;
@@ -393,9 +391,27 @@ public sealed class CertaelInstallerEngine(TimeProvider timeProvider)
     private static async Task PersistAtomic(string path, byte[] content,
         CancellationToken cancellationToken)
     {
-        string temporary = path + ".tmp";
-        await File.WriteAllBytesAsync(temporary, content, cancellationToken);
-        File.Move(temporary, path, true);
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await WriteNewFile(temporary, content, true, cancellationToken);
+            File.Move(temporary, path, true);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
+    private static async Task WriteNewFile(string path, byte[] content, bool restricted,
+        CancellationToken cancellationToken)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None,
+            Options = FileOptions.Asynchronous | FileOptions.WriteThrough
+        };
+        if (restricted && !OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        await using var file = new FileStream(path, options);
+        await file.WriteAsync(content, cancellationToken);
     }
 
     private async Task Report(IInstallerObserver observer, InstallerEventLevel level,

@@ -26,10 +26,7 @@ public sealed class Ed25519ActionProofVerifier : IActionProofVerifier
                 SignatureAlgorithm.Ed25519,
                 ephemeralPublicKey,
                 KeyBlobFormat.RawPublicKey);
-            byte[] canonical = BinaryActionEnvelopeCodec.EncodeSigned(action);
-            byte[] signed = new byte[Domain.Length + canonical.Length];
-            Domain.CopyTo(signed, 0);
-            canonical.CopyTo(signed, Domain.Length);
+            byte[] signed = BinaryActionEnvelopeCodec.EncodeSigned(action, Domain);
             return SignatureAlgorithm.Ed25519.Verify(key, signed, action.PossessionProof.Span);
         }
         catch (CryptographicException) { return false; }

@@ -1,5 +1,14 @@
 # Version support and withdrawals
 
+Use [the direct upgrade runbook](platform-upgrade.md) from Core 0.4.0-alpha.4
+and Agent 0.4.0-alpha.1 to 0.5.0-alpha.1. Confirm that the signed policy
+allows both the target and the intended rollback set before draining matches.
+The example minimum fields below are policy examples, separate from the
+starting versions for this upgrade.
+The dates in `compatibility/support-policy.example.json` are illustrative
+and may be expired. Issue a fresh policy with reviewed versions, an increased
+revision and current validity dates before using it in staging.
+
 Certael uses a short-lived, Ed25519-signed compatibility manifest to decide
 whether a Core, Agent, engine adapter, or server SDK may start a new protected
 session. A repository tag, package filename, or client-supplied version does not
@@ -12,7 +21,7 @@ make a component supported.
 | `Supported` | allowed | Current supported and recommended version |
 | `Deprecated` | allowed | Still supported; schedule the recommended update |
 | `UpdateRequired` | denied | Below the minimum version or protocol |
-| `Revoked` | denied | Exact version withdrawn for a security or integrity issue |
+| `Revoked` | denied | Semantic version withdrawn, including all build labels, for a security or integrity issue |
 | `Unknown` | denied | Product or protocol is newer or unknown |
 | `Indeterminate` | denied | Policy is missing, expired, malformed, or unverifiable |
 
@@ -39,14 +48,14 @@ Create a source JSON document with a validity period no longer than 32 days:
     {
       "product": "Core",
       "minimum_supported_version": "0.3.0-alpha.2",
-      "recommended_version": "0.4.0-alpha.4",
+      "recommended_version": "0.5.0-alpha.1",
       "minimum_protocol_version": 1,
       "maximum_protocol_version": 1
     },
     {
       "product": "Agent",
       "minimum_supported_version": "0.3.0-alpha.2",
-      "recommended_version": "0.4.0-alpha.1",
+      "recommended_version": "0.5.0-alpha.1",
       "minimum_protocol_version": 1,
       "maximum_protocol_version": 1
     }
@@ -55,20 +64,29 @@ Create a source JSON document with a validity period no longer than 32 days:
 }
 ```
 
-Include every deployed product: `Core`, `Agent`, `GodotAdapter`,
-`UnityAdapter`, `UnrealAdapter`, `DotNetServerSdk`, and `NativeServerSdk`.
-Then sign and inspect it:
+Protocol v1 recognizes Core, Agent, GodotAdapter, UnityAdapter, UnrealAdapter,
+DotNetServerSdk and NativeServerSdk. Include the applicable entries. Track
+the TypeScript and native package pair separately in the rollout inventory.
+Adding a new product name requires a coordinated reader update.
+Start at the Core root. The commands create a private temporary directory.
+Edit the copy before signing. Replace the example dates with a current validity
+window, raise the revision above the deployed floor and check all versions.
 
 ```bash
+(
+set -e
+work=$(mktemp -d)
+cp compatibility/support-policy.example.json "$work/compatibility-source.json"
+"${EDITOR:-vi}" "$work/compatibility-source.json"
 dotnet run --project cli/Certael.Cli -- compatibility generate-development-key \
-  compatibility-development compatibility-offline.key compatibility-trust-store.json
-
+  compatibility-development "$work/compatibility-offline.key" "$work/compatibility-trust-store.json"
 dotnet run --project cli/Certael.Cli -- compatibility sign \
-  compatibility-source.json compatibility-offline.key compatibility-2026-01 \
-  compatibility.pb
-
+  "$work/compatibility-source.json" "$work/compatibility-offline.key" compatibility-development \
+  "$work/compatibility.pb"
 dotnet run --project cli/Certael.Cli -- compatibility check \
-  compatibility.pb compatibility-trust-store.json Agent 0.4.0-alpha.1 1
+  "$work/compatibility.pb" "$work/compatibility-trust-store.json" Agent 0.5.0-alpha.1 1
+echo "Development files in $work"
+)
 ```
 
 The generated private key command is for local/staging exercises only. Use a

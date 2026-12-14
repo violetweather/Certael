@@ -1,5 +1,7 @@
 # Incident response runbooks
 
+For a failed [0.4.0-alpha.4 to 0.5.0-alpha.1 upgrade](platform-upgrade.md#roll-back), keep admissions paused and record image digests, policy revisions and migration logs. Follow the [recovery runbook](platform-upgrade.md#roll-back) and preserve evidence separately from restored databases.
+
 Every incident follows: detect, contain, preserve evidence, eradicate, recover,
 communicate, and review. Never destroy logs needed to determine affected tenants
 or releases.

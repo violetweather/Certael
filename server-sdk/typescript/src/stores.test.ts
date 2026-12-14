@@ -56,7 +56,7 @@ test("RedisAdmissionStore invokes one bounded atomic script", async () => {
   const first = calls[0] as { script: string; options: { keys: string[]; arguments: string[] } };
   assert.match(first.script, /redis\.call\('HSET'/);
   assert.deepEqual(first.options.keys, ["certael:admission:tenant-a:{session-1}"]);
-  assert.deepEqual(first.options.arguments, [firstAction, "9", "600", "50"]);
+  assert.deepEqual(first.options.arguments, [firstAction, "9", "600", "50", "8"]);
 });
 
 function binding(): SessionBinding {

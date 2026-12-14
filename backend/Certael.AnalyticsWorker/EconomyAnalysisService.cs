@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Security.Cryptography;
 using System.Text;
 using Certael.Persistence.Postgres;
@@ -19,6 +20,7 @@ public sealed class EconomyAnalysisService : IDisposable
     private readonly ICaseStore _cases;
     private readonly int _maximumEvents;
     private readonly Dictionary<string, ECDsa> _keys = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MLDsa> _postQuantumKeys = new(StringComparer.Ordinal);
 
     public EconomyAnalysisService(PostgresEconomyStore store,
         IEvidenceStore evidence, ICaseStore cases,
@@ -46,6 +48,9 @@ public sealed class EconomyAnalysisService : IDisposable
                     throw new InvalidOperationException("Economy profile key must be a P-256 SPKI key.");
                 }
                 _keys.Add(configured.KeyId, key);
+                if (!string.IsNullOrWhiteSpace(configured.PostQuantumPublicKeyBase64))
+                    _postQuantumKeys.Add(configured.KeyId, HybridSignature.ImportPublicKey(
+                        Convert.FromBase64String(configured.PostQuantumPublicKeyBase64)));
             }
             catch (Exception exception) when (exception is FormatException or CryptographicException)
             { throw new InvalidOperationException("Economy profile public key is invalid.", exception); }
@@ -65,7 +70,8 @@ public sealed class EconomyAnalysisService : IDisposable
             EconomyProtectionProfile profile;
             try
             {
-                profile = EconomyProtectionProfileSigner.Verify(signed, _keys, latest.OccurredAt);
+                profile = EconomyProtectionProfileSigner.Verify(signed, _keys, latest.OccurredAt,
+                    _postQuantumKeys);
                 if (profile.TenantId != latest.TenantId || profile.GameId != latest.GameId
                     || profile.EnvironmentId != latest.EnvironmentId)
                     throw new EconomyEventException("Economy profile boundary does not match the event.");
@@ -90,15 +96,20 @@ public sealed class EconomyAnalysisService : IDisposable
                 if (findings.Count == 0) continue;
                 await _store.SaveFindingsAsync(latest.TenantId, latest.GameId,
                     latest.EnvironmentId, findings, cancellationToken);
+                AnalyticsWorkerTelemetry.RecordFindings("economy", latest.TenantId,
+                    deployment.Stage.ToString(), findings.Count);
                 EvidenceBundle bundle = BuildBundle(profile, signed.Digest, latest, findings);
                 await _evidence.SaveAsync(bundle, cancellationToken);
                 if (deployment.Stage != EconomyProfileStage.Shadow
                     && profile.Recommendation is not (VerdictRecommendation.Allow
                         or VerdictRecommendation.Observe))
+                {
                     await _cases.OpenOrUpdateAsync(bundle,
                         $"Economy review: {findings[0].RuleId}",
                         $"Signed economy profile produced {findings.Count} explainable finding(s).",
                         "certael-analytics-worker", TimeSpan.FromHours(24), cancellationToken);
+                    AnalyticsWorkerTelemetry.RecordCaseEscalation("economy", latest.TenantId);
+                }
             }
             catch (EconomyEventException exception)
             {
@@ -171,6 +182,8 @@ public sealed class EconomyAnalysisService : IDisposable
     {
         foreach (ECDsa key in _keys.Values) key.Dispose();
         _keys.Clear();
+        foreach (MLDsa key in _postQuantumKeys.Values) key.Dispose();
+        _postQuantumKeys.Clear();
     }
 
     private static bool ValidIdentifier(string value) => !string.IsNullOrWhiteSpace(value)

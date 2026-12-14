@@ -1,0 +1,72 @@
+{{- if .Values.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "certael.serviceAccountName" . }}
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+  {{- with .Values.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+automountServiceAccountToken: false
+---
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+# Default deny inside the release, then open only the paths Certael uses.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "certael.fullname" . }}-default-deny
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/part-of: certael
+  policyTypes: [Ingress, Egress]
+  egress:
+    - ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    {{- with .Values.networkPolicy.egressTo }}
+    - to:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "certael.fullname" . }}-api-ingress
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "certael.selector" (dict "root" . "component" "api") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{ protocol: TCP, port: 8443 }]
+      from:
+        - podSelector:
+            matchLabels:
+              {{- include "certael.selector" (dict "root" . "component" "console") | nindent 14 }}
+        {{- with .Values.networkPolicy.apiIngressFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "certael.fullname" . }}-console-ingress
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "certael.selector" (dict "root" . "component" "console") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{ protocol: TCP, port: 8080 }]
+{{- end }}

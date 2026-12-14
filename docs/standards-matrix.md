@@ -1,5 +1,7 @@
 # Security standards matrix
 
+Use [acceptance status](acceptance-status.md) alongside the [0.5.0-alpha.1 upgrade tests](testing.md). Record platform, package revision and deployment scope with each staging result.
+
 This matrix records intended evidence. An incomplete row is not a conformance claim.
 
 | Baseline | Required evidence | 1.0 gate |

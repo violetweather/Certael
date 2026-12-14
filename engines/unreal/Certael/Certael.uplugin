@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
   "Version": 1,
-  "VersionName": "0.4.0-alpha.4",
+  "VersionName": "0.5.0-alpha.1",
   "FriendlyName": "Certael",
   "Description": "Client integration for authoritative Certael-protected games.",
   "Category": "Security",

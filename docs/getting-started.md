@@ -1,5 +1,9 @@
 # Secure quickstart
 
+**Already running Core 0.4.0-alpha.4?** [Upgrade directly to 0.5.0-alpha.1](platform-upgrade.md).
+Skip the new database credentials below. Keep the current project name, volumes
+and trust files. The desktop Agent, when used, starts at 0.4.0-alpha.1.
+
 This guide brings up the development backend and identifies the minimum work for
 one end-to-end protected action. It intentionally stops short of calling the
 development profile production-ready.
@@ -16,17 +20,26 @@ development profile production-ready.
 Confirm the repository builds before integration:
 
 ```bash
+cargo build --locked --release -p certael-c-api
 dotnet test Certael.slnx
 cargo test --workspace
 ```
 
 ## 1. Run the development backend
 
+Use these generated credentials only on a **fresh development stack**.
+Save them in a private, untracked environment file or secret manager before
+leaving the shell. On restart, reload the same values. For existing volumes
+follow the [upgrade procedure](platform-upgrade.md) instead of regenerating them.
+
 ```bash
+export CERTAEL_CLICKHOUSE_PASSWORD="$(openssl rand -hex 24)"
 export CERTAEL_DEV_POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 export CERTAEL_DEV_POSTGRES_CONNECTION_STRING="$(printf 'Host=postgres;Port=5432;Database=certael;Username=certael;%s=%s' 'Password' "$CERTAEL_DEV_POSTGRES_PASSWORD")"
-docker compose -f deploy/compose/docker-compose.yml up -d
-curl --fail http://localhost:8080/healthz
+docker compose -f deploy/compose/docker-compose.yml up --build -d
+docker compose -f deploy/compose/docker-compose.yml ps
+curl --fail --retry 15 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/livez
+curl --fail --retry 15 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/readyz
 ```
 
 The profile starts PostgreSQL, Redis, NATS JetStream, ClickHouse, the API, the
@@ -69,7 +82,7 @@ dummy library. See [Engine support](engine-support.md) for prebuilt layouts.
 
 ## 3. Reference the authoritative SDK
 
-Until a signed NuGet package is published, reference the SDK project from the
+For the managed release package, use the [NuGet instructions](../server-sdk/Certael.Server/README.md). For source builds, reference the SDK project from the
 game-server solution:
 
 ```xml

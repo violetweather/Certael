@@ -103,6 +103,9 @@ $packages = @(
     @{ Id = "integration-eos"; Project = "integrations/Certael.Integrations.Eos/Certael.Integrations.Eos.csproj" },
     @{ Id = "integration-playfab"; Project = "integrations/Certael.Integrations.PlayFab/Certael.Integrations.PlayFab.csproj" },
     @{ Id = "integration-agones"; Project = "integrations/Certael.Integrations.Agones/Certael.Integrations.Agones.csproj" },
+    @{ Id = "integration-xbox"; Project = "integrations/Certael.Integrations.Xbox/Certael.Integrations.Xbox.csproj" },
+    @{ Id = "integration-playstation"; Project = "integrations/Certael.Integrations.PlayStation/Certael.Integrations.PlayStation.csproj" },
+    @{ Id = "integration-nintendo"; Project = "integrations/Certael.Integrations.Nintendo/Certael.Integrations.Nintendo.csproj" },
     @{ Id = "installer-library"; Project = "installer/Certael.Installer/Certael.Installer.csproj" }
 )
 

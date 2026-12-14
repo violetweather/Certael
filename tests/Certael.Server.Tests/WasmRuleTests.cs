@@ -172,4 +172,31 @@ public sealed class WasmRuleTests
             CancellationToken cancellationToken = default) =>
             ValueTask.FromException<WasmRuleDecisionV1>(new InvalidOperationException("trap"));
     }
+
+    [Fact]
+    public void HybridWasmProfilesRequireBothSignatureHalves()
+    {
+        Assert.SkipUnless(Certael.Server.Cryptography.HybridSignature.IsSupported, "This platform has no ML-DSA support.");
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using MLDsa postQuantum = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
+        var keys = new Dictionary<string, ECDsa> { ["k"] = key };
+        var postQuantumKeys = new Dictionary<string, MLDsa> { ["k"] = postQuantum };
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var profile = new WasmRuleProfile("wasm-profile", "1", "tenant", "game", "prod",
+            "rule", "1", new byte[32], now.AddHours(1));
+        SignedWasmRuleProfile hybrid = new WasmRuleProfileSigner(key, "k", postQuantum).Sign(profile);
+        SignedWasmRuleProfile classical = new WasmRuleProfileSigner(key, "k").Sign(profile);
+        var clock = new FixedTimeProvider(now);
+        Assert.True(new WasmRuleProfileVerifier(keys, clock, postQuantumKeys).Verify(hybrid));
+        Assert.False(new WasmRuleProfileVerifier(keys, clock, postQuantumKeys).Verify(classical));
+        Assert.True(new WasmRuleProfileVerifier(keys, clock).Verify(classical));
+
+        // The stored-artifact path (API and database) accepts the larger hybrid signature too.
+        var configurationVerifier = new SignedConfigurationVerifier(
+            new RulePackVerifier(keys, postQuantumKeys), new ProtectionProfileVerifier(keys, postQuantumKeys),
+            new WasmRuleProfileVerifier(keys, clock, postQuantumKeys),
+            new PlatformProofPolicyVerifier(keys, clock, postQuantumKeys));
+        Assert.True(configurationVerifier.Verify(SignedConfigurationArtifact.From(hybrid)));
+        Assert.False(configurationVerifier.Verify(SignedConfigurationArtifact.From(classical)));
+    }
 }

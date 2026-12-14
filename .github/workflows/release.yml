@@ -10,6 +10,7 @@ permissions:
 jobs:
   typescript:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with: { persist-credentials: false }
@@ -32,6 +33,28 @@ jobs:
           pnpm pack --pack-destination ../../artifacts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: { name: certael-typescript, path: artifacts, if-no-files-found: error }
+
+  server-sdks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with: { toolchain: 1.97.0 }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with: { go-version: "1.24", cache: false }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: { python-version: "3.12" }
+      - name: Build and test standalone server SDKs
+        run: python scripts/package-server-sdks.py artifacts/server-sdks --tag "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: certael-server-sdks
+          path: artifacts/server-sdks
+          if-no-files-found: error
 
   native:
     strategy:
@@ -63,6 +86,7 @@ jobs:
             artifact: macos-x86_64
             node_package: darwin-x64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     permissions:
       contents: read
       id-token: write
@@ -74,7 +98,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           repository: violetweather/Certael-Agent
-          ref: 7c52071f3e4df15bf835744ffe2628b3f7620e54
+          ref: 345f0b5c88f36a7012a4edb7ad3ba0eac07aa29c
           path: certael-agent-source
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
@@ -98,7 +122,7 @@ jobs:
           cp LICENSE "artifacts/certael-native-${{ matrix.artifact }}/LICENSE"
           cp certael-agent-source/LICENSE "artifacts/certael-native-${{ matrix.artifact }}/CERTAEL_AGENT_LICENSE"
           printf '%s\n' "$GITHUB_SHA" > "artifacts/certael-native-${{ matrix.artifact }}/SOURCE_COMMIT"
-          printf '%s\n' '7c52071f3e4df15bf835744ffe2628b3f7620e54' > "artifacts/certael-native-${{ matrix.artifact }}/AGENT_SOURCE_COMMIT"
+          printf '%s\n' '345f0b5c88f36a7012a4edb7ad3ba0eac07aa29c' > "artifacts/certael-native-${{ matrix.artifact }}/AGENT_SOURCE_COMMIT"
           cp compatibility/core-agent-v1.json "artifacts/certael-native-${{ matrix.artifact }}/"
           cp "target/${{ matrix.target }}/release/${{ matrix.library }}" "artifacts/certael-native-${{ matrix.artifact }}/lib/"
           cp "target/${{ matrix.target }}/release/${{ matrix.wasm_library }}" "artifacts/certael-native-${{ matrix.artifact }}/lib/"
@@ -155,8 +179,110 @@ jobs:
           path: artifacts/certael-native-${{ matrix.artifact }}
           if-no-files-found: error
 
+  native-mobile:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            family: android
+          - os: macos-15
+            family: ios
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with:
+          toolchain: 1.97.0
+          targets: ${{ matrix.family == 'android' && 'aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android' || 'aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios' }}
+      - name: Prepare pinned godot-cpp dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          source build/dependencies.env
+          git clone --filter=blob:none "$GODOT_CPP_REPOSITORY" engines/godot/godot-cpp
+          git -C engines/godot/godot-cpp fetch --depth 1 origin "$GODOT_CPP_COMMIT"
+          git -C engines/godot/godot-cpp checkout --detach "$GODOT_CPP_COMMIT"
+          test "$(git -C engines/godot/godot-cpp rev-parse HEAD)" = "$GODOT_CPP_COMMIT"
+          python3 -m pip install "scons==$SCONS_VERSION"
+      - name: Build Android runtime and Godot adapter
+        if: matrix.family == 'android'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          cargo install cargo-ndk --locked --version 3.5.4
+          cargo ndk --platform 24 -t arm64-v8a -t armeabi-v7a -t x86_64 -o out/android/jniLibs \
+            build --locked --release -p certael-c-api
+          root="artifacts/certael-native-android"
+          mkdir -p "$root/include" "$root/lib"
+          cp runtime/certael-c-api/include/certael.h runtime/certael-c-api/include/certael.hpp "$root/include/"
+          cp -R out/android/jniLibs/. "$root/lib/"
+          for pair in arm64-v8a:aarch64-linux-android armeabi-v7a:armv7-linux-androideabi x86_64:x86_64-linux-android; do
+            abi="${pair%%:*}"; triple="${pair##*:}"
+            cp "target/$triple/release/libcertael_c_api.a" "$root/lib/$abi/"
+          done
+          cp LICENSE "$root/LICENSE"
+          printf '%s\n' "$GITHUB_SHA" > "$root/SOURCE_COMMIT"
+          mkdir -p artifacts/certael-godot-android
+          cd engines/godot
+          for pair in arm64:aarch64-linux-android x86_64:x86_64-linux-android; do
+            arch="${pair%%:*}"; triple="${pair##*:}"
+            CERTAEL_NATIVE_DIR="$GITHUB_WORKSPACE/target/$triple/release" \
+              scons platform=android arch="$arch" target=template_release -j2
+          done
+          cp addons/certael/bin/libcertael.android.* "$GITHUB_WORKSPACE/artifacts/certael-godot-android/"
+      - name: Build iOS runtime and Godot adapter
+        if: matrix.family == 'ios'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for triple in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+            cargo build --locked --release -p certael-c-api --target "$triple"
+          done
+          root="artifacts/certael-native-ios"
+          mkdir -p "$root/include" "$root/lib/ios" "$root/lib/ios-simulator" "$root/headers"
+          cp runtime/certael-c-api/include/certael.h runtime/certael-c-api/include/certael.hpp "$root/include/"
+          cp runtime/certael-c-api/include/certael.h "$root/headers/"
+          cp target/aarch64-apple-ios/release/libcertael_c_api.a "$root/lib/ios/"
+          lipo -create target/aarch64-apple-ios-sim/release/libcertael_c_api.a \
+            target/x86_64-apple-ios/release/libcertael_c_api.a -output "$root/lib/ios-simulator/libcertael_c_api.a"
+          xcodebuild -create-xcframework \
+            -library "$root/lib/ios/libcertael_c_api.a" -headers "$root/headers" \
+            -library "$root/lib/ios-simulator/libcertael_c_api.a" -headers "$root/headers" \
+            -output "$root/CertaelCApi.xcframework"
+          rm -rf "$root/headers"
+          cp LICENSE "$root/LICENSE"
+          printf '%s\n' "$GITHUB_SHA" > "$root/SOURCE_COMMIT"
+          mkdir -p artifacts/certael-godot-ios
+          cd engines/godot
+          CERTAEL_NATIVE_DIR="$GITHUB_WORKSPACE/target/aarch64-apple-ios/release" \
+            scons platform=ios arch=arm64 target=template_release -j2
+          xcodebuild -create-xcframework \
+            -library addons/certael/bin/libcertael.ios.template_release.arm64.dylib \
+            -output "$GITHUB_WORKSPACE/artifacts/certael-godot-ios/libcertael.ios.template_release.xcframework"
+      - uses: actions/attest-build-provenance@43d14bc2b83dec42d39ecae14e916627a18bb661
+        with: { subject-path: "artifacts/**" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: certael-native-${{ matrix.family }}
+          path: artifacts/certael-native-${{ matrix.family }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: certael-godot-${{ matrix.family }}
+          path: artifacts/certael-godot-${{ matrix.family }}
+          if-no-files-found: error
+
   managed:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
@@ -183,6 +309,9 @@ jobs:
           dotnet pack integrations/Certael.Integrations.Eos/Certael.Integrations.Eos.csproj -c Release -o artifacts
           dotnet pack integrations/Certael.Integrations.PlayFab/Certael.Integrations.PlayFab.csproj -c Release -o artifacts
           dotnet pack integrations/Certael.Integrations.Agones/Certael.Integrations.Agones.csproj -c Release -o artifacts
+          dotnet pack integrations/Certael.Integrations.Xbox/Certael.Integrations.Xbox.csproj -c Release -o artifacts
+          dotnet pack integrations/Certael.Integrations.PlayStation/Certael.Integrations.PlayStation.csproj -c Release -o artifacts
+          dotnet pack integrations/Certael.Integrations.Nintendo/Certael.Integrations.Nintendo.csproj -c Release -o artifacts
       - run: |
           cp LICENSE artifacts/LICENSE
           printf '%s\n' "$GITHUB_SHA" > artifacts/SOURCE_COMMIT
@@ -196,6 +325,7 @@ jobs:
 
   wasm-rules:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with: { persist-credentials: false }
@@ -230,6 +360,7 @@ jobs:
   suite-managed:
     needs: [typescript]
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with: { persist-credentials: false }
@@ -275,6 +406,7 @@ jobs:
             rid: osx-x64
             archive: certael-setup-osx-x64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with: { persist-credentials: false }
@@ -337,6 +469,7 @@ jobs:
             arch: x86_64
             artifact: macos-x86_64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with: { persist-credentials: false }
@@ -344,7 +477,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           repository: violetweather/Certael-Agent
-          ref: 7c52071f3e4df15bf835744ffe2628b3f7620e54
+          ref: 345f0b5c88f36a7012a4edb7ad3ba0eac07aa29c
           path: certael-agent-source
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
@@ -376,7 +509,7 @@ jobs:
             cp "$GITHUB_WORKSPACE/certael-agent-source/target/${{ matrix.target }}/release/libcertael_agent_probe.dylib" \
               "addons/certael/bin/libcertael_agent_probe.macos.${{ matrix.arch }}.dylib"
           fi
-          printf '%s\n' '7c52071f3e4df15bf835744ffe2628b3f7620e54' > addons/certael/bin/AGENT_SOURCE_COMMIT
+          printf '%s\n' '345f0b5c88f36a7012a4edb7ad3ba0eac07aa29c' > addons/certael/bin/AGENT_SOURCE_COMMIT
           cp "$GITHUB_WORKSPACE/certael-agent-source/LICENSE" addons/certael/bin/CERTAEL_AGENT_LICENSE
       - name: Build Godot adapter with MSVC
         if: runner.os == 'Windows'
@@ -424,7 +557,7 @@ jobs:
             Copy-Item "$env:GITHUB_WORKSPACE\certael-agent-source\target\${{ matrix.target }}\release\certael_agent_probe.dll" `
               "addons/certael/bin/certael_agent_probe.dll" -Force
             Set-Content -Path "addons/certael/bin/AGENT_SOURCE_COMMIT" `
-              -Value "7c52071f3e4df15bf835744ffe2628b3f7620e54" -NoNewline
+              -Value "345f0b5c88f36a7012a4edb7ad3ba0eac07aa29c" -NoNewline
             Copy-Item "$env:GITHUB_WORKSPACE\certael-agent-source\LICENSE" `
               "addons/certael/bin/CERTAEL_AGENT_LICENSE" -Force
           }
@@ -453,6 +586,7 @@ jobs:
           - image: certael-coordinator
             dockerfile: backend/Certael.Coordinator/Dockerfile
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
@@ -486,8 +620,9 @@ jobs:
         run: cosign sign --yes "ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}@${{ steps.build.outputs.digest }}"
 
   publish:
-    needs: [typescript, native, managed, wasm-rules, suite-managed, setup-desktop, godot, container]
+    needs: [typescript, server-sdks, native, native-mobile, managed, wasm-rules, suite-managed, setup-desktop, godot, container]
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     permissions:
       contents: write
       id-token: write
@@ -522,7 +657,8 @@ jobs:
           cp -R engines/godot/addons/certael staging/godot/addons/
           sed -i "s/^version=.*/version=\"${version}\"/" staging/godot/addons/certael/plugin.cfg
           mkdir -p staging/godot/addons/certael/bin
-          find downloaded/certael-godot-* -type f -exec cp {} staging/godot/addons/certael/bin/ \;
+          # Copy directories, not flattened files: iOS ships an .xcframework bundle.
+          for artifact in downloaded/certael-godot-*; do cp -R "$artifact"/. staging/godot/addons/certael/bin/; done
           cp -R engines/unity/. staging/unity/
           jq --arg version "$version" '.version = $version' \
             staging/unity/package.json > staging/unity/package.json.tmp
@@ -536,6 +672,12 @@ jobs:
           cp downloaded/certael-native-macos-arm64/lib/libcertael_agent_probe.dylib staging/unity/Runtime/Plugins/macOS/arm64/
           cp downloaded/certael-native-macos-x86_64/lib/libcertael_c_api.dylib staging/unity/Runtime/Plugins/macOS/x86_64/
           cp downloaded/certael-native-macos-x86_64/lib/libcertael_agent_probe.dylib staging/unity/Runtime/Plugins/macOS/x86_64/
+          mkdir -p staging/unity/Runtime/Plugins/Android/libs staging/unity/Runtime/Plugins/iOS
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            mkdir -p "staging/unity/Runtime/Plugins/Android/libs/$abi"
+            cp "downloaded/certael-native-android/lib/$abi/libcertael_c_api.so" "staging/unity/Runtime/Plugins/Android/libs/$abi/"
+          done
+          cp downloaded/certael-native-ios/lib/ios/libcertael_c_api.a staging/unity/Runtime/Plugins/iOS/
           cp downloaded/certael-native-linux-x86_64/CERTAEL_AGENT_LICENSE staging/unity/CERTAEL_AGENT_LICENSE
           cp downloaded/certael-native-linux-x86_64/AGENT_SOURCE_COMMIT staging/unity/AGENT_SOURCE_COMMIT
           cp -R engines/unreal/Certael/. staging/unreal/
@@ -551,6 +693,9 @@ jobs:
           cp downloaded/certael-native-linux-x86_64/lib/* staging/unreal/Native/Linux/
           cp downloaded/certael-native-macos-arm64/lib/*.a staging/unreal/Native/Mac/arm64/
           cp downloaded/certael-native-macos-x86_64/lib/*.a staging/unreal/Native/Mac/x86_64/
+          mkdir -p staging/unreal/Native/Android/arm64-v8a staging/unreal/Native/IOS
+          cp downloaded/certael-native-android/lib/arm64-v8a/libcertael_c_api.a staging/unreal/Native/Android/arm64-v8a/
+          cp downloaded/certael-native-ios/lib/ios/libcertael_c_api.a staging/unreal/Native/IOS/
           cp downloaded/certael-native-linux-x86_64/CERTAEL_AGENT_LICENSE staging/unreal/CERTAEL_AGENT_LICENSE
           cp downloaded/certael-native-linux-x86_64/AGENT_SOURCE_COMMIT staging/unreal/AGENT_SOURCE_COMMIT
           mkdir -p release

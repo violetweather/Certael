@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -43,7 +44,8 @@ public static class EconomyProfileDeploymentValidation
     }
 }
 
-public sealed class EconomyProtectionProfileSigner(ECDsa key, string keyId)
+/// <remarks>When set, profiles carry a hybrid ECDSA + ML-DSA signature.</remarks>
+public sealed class EconomyProtectionProfileSigner(ECDsa key, string keyId, MLDsa? postQuantumKey = null)
 {
     private static readonly JsonSerializerOptions CanonicalJson = new()
     {
@@ -59,18 +61,20 @@ public sealed class EconomyProtectionProfileSigner(ECDsa key, string keyId)
         byte[] canonical = EncodeCanonical(profile);
         byte[] digest = SHA256.HashData(canonical);
         return new SignedEconomyProtectionProfile(canonical,
-            key.SignData(canonical, HashAlgorithmName.SHA256), keyId, digest);
+            HybridSignature.Sign(key, postQuantumKey, canonical), keyId, digest);
     }
 
     public static EconomyProtectionProfile Verify(SignedEconomyProtectionProfile signed,
-        IReadOnlyDictionary<string, ECDsa> keys, DateTimeOffset now)
+        IReadOnlyDictionary<string, ECDsa> keys, DateTimeOffset now,
+        IReadOnlyDictionary<string, MLDsa>? postQuantumKeys = null)
     {
         if (signed.CanonicalProfile.Length is < 1 or > 64 * 1024
-            || signed.Signature.Length is < 64 or > 512 || !Identifier(signed.KeyId)
+            || signed.Signature.Length is < 64 or > HybridSignature.MaximumLength || !Identifier(signed.KeyId)
             || !keys.TryGetValue(signed.KeyId, out ECDsa? key) || key.KeySize != 256
             || signed.Digest.Length != 32
             || !CryptographicOperations.FixedTimeEquals(SHA256.HashData(signed.CanonicalProfile), signed.Digest)
-            || !key.VerifyData(signed.CanonicalProfile, signed.Signature, HashAlgorithmName.SHA256))
+            || !HybridSignature.Verify(key, HybridSignature.PostQuantumKey(postQuantumKeys, signed.KeyId),
+                signed.CanonicalProfile, signed.Signature))
             throw new EconomyEventException("Economy profile signature is invalid.");
         EconomyProtectionProfile profile = DecodeCanonical(signed.CanonicalProfile);
         if (profile.ExpiresAt <= now) throw new EconomyEventException("Economy profile is expired.");

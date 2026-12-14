@@ -46,7 +46,12 @@ public sealed class CertaelAgentConnection : IDisposable
     public void ConnectToInheritedAgent()
     {
         if (_channel != IntPtr.Zero) throw new InvalidOperationException("Agent is already connected.");
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        // Mobile platforms have no Certael Agent; protection stays server-side.
+        throw new PlatformNotSupportedException("Certael Agent is not available on mobile platforms.");
+#else
         Throw(CertaelAgentNative.certael_agent_channel_open(out _channel));
+#endif
         try
         {
             (byte type, byte[] hello) = ReadMessage();

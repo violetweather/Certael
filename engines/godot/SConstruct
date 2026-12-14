@@ -19,7 +19,11 @@ if env["platform"] == "windows":
     # not the artifact distributed with the engine package.
     native_file = os.path.join(native_dir, "certael_c_api.dll.lib")
 else:
-    native_dir = os.environ.get("CERTAEL_NATIVE_DIR", "../../target/release")
+    default_dirs = {
+        "android": "../../target/aarch64-linux-android/release",
+        "ios": "../../target/aarch64-apple-ios/release",
+    }
+    native_dir = os.environ.get("CERTAEL_NATIVE_DIR", default_dirs.get(env["platform"], "../../target/release"))
     native_file = os.path.join(native_dir, "libcertael_c_api.a")
 if not os.path.isfile(native_file):
     print("Certael native library is missing: {}. Run the repository build script first.".format(native_file))
@@ -36,6 +40,11 @@ else:
         # The archive's system dependencies must be repeated here; macOS
         # needs nothing beyond the driver's libc++/libSystem defaults.
         env.Append(LIBS=["dl", "pthread", "m"])
+    elif env["platform"] == "android":
+        env.Append(LIBS=["log", "dl", "m"])
+    elif env["platform"] == "ios":
+        # getrandom uses SecRandomCopyBytes on iOS.
+        env.Append(LINKFLAGS=["-framework", "Security"])
 library = env.SharedLibrary(
     "addons/certael/bin/certael{}{}".format(env["suffix"], env["SHLIBSUFFIX"]),
     source=sources,

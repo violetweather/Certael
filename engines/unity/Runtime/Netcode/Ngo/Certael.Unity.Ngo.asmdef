@@ -1,0 +1,18 @@
+{
+  "name": "Certael.Unity.Ngo",
+  "rootNamespace": "Certael.Unity.Netcode",
+  "references": ["Certael.Unity", "Unity.Netcode.Runtime", "Unity.Collections"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": true,
+  "defineConstraints": ["CERTAEL_NGO"],
+  "versionDefines": [
+    {
+      "name": "com.unity.netcode.gameobjects",
+      "expression": "2.0.0",
+      "define": "CERTAEL_NGO"
+    }
+  ],
+  "noEngineReferences": false
+}

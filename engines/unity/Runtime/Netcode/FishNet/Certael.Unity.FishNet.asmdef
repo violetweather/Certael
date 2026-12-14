@@ -1,0 +1,12 @@
+{
+  "name": "Certael.Unity.FishNet",
+  "rootNamespace": "Certael.Unity.Netcode",
+  "references": ["Certael.Unity", "FishNet.Runtime"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": true,
+  "defineConstraints": ["FISHNET"],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

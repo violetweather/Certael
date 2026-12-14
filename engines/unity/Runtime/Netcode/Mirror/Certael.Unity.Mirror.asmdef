@@ -1,0 +1,12 @@
+{
+  "name": "Certael.Unity.Mirror",
+  "rootNamespace": "Certael.Unity.Netcode",
+  "references": ["Certael.Unity", "Mirror"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": true,
+  "defineConstraints": ["MIRROR"],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

@@ -1,0 +1,28 @@
+{{- if .Values.observability.prometheusRule.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "certael.fullname" . }}
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+    {{- with .Values.observability.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- .Files.Get "files/prometheus/certael-alerts.rules.yaml" | nindent 2 }}
+---
+{{- end }}
+{{- if .Values.observability.grafanaDashboards.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "certael.fullname" . }}-dashboards
+  labels:
+    {{- include "certael.labels" . | nindent 4 }}
+    {{- toYaml .Values.observability.grafanaDashboards.labels | nindent 4 }}
+data:
+  {{- range $path, $_ := .Files.Glob "files/grafana/*.json" }}
+  {{ base $path }}: |
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}
+{{- end }}

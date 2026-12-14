@@ -11,6 +11,27 @@ Certael is designed for inventories, economies, movement, progression, social
 systems, racing, card games, strategy games, and shooters. It does not depend on
 genre-specific heuristics.
 
+## Upgrade to 0.5.0-alpha.1
+
+[Follow the direct upgrade guide](docs/platform-upgrade.md) from Core
+**0.4.0-alpha.4** and, if installed, Agent **0.4.0-alpha.1**. Both move to
+**0.5.0-alpha.1**. Keep the old packages and database credentials.
+
+1. Rehearse a backup restore. Finish matches and drain old session writers.
+2. Update Core first. The API advances PostgreSQL from 025 through 028.
+   Check readiness before restarting workers and the console.
+3. Replace the SDK and complete engine package. Sign the new game export.
+   Update the optional Agent at the same location and test a fresh match.
+
+[Setup update](docs/suite-installer.md#update-from-core-040-alpha4) ·
+[Standalone packages](docs/installing-prebuilt.md) ·
+[Rollback](docs/platform-upgrade.md#roll-back) ·
+[Automation](AGENTS.md)
+
+For a new deployment, use the [quickstart](docs/getting-started.md).
+Enable [optional client integrity features](docs/client-integrity.md)
+after the upgraded game passes its first checks.
+
 ## Why Certael
 
 - **Server-owned outcomes:** clients send typed intent, never authoritative state.
@@ -51,29 +72,20 @@ toolchain, Docker Compose, and a supported engine when building its adapter.
 Consumers of a published prebuilt engine package do not install Rust or a native
 compiler.
 
-```bash
-export CERTAEL_DEV_POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-export CERTAEL_DEV_POSTGRES_CONNECTION_STRING="$(printf 'Host=postgres;Port=5432;Database=certael;Username=certael;%s=%s' 'Password' "$CERTAEL_DEV_POSTGRES_PASSWORD")"
-docker compose -f deploy/compose/docker-compose.yml up -d
-curl --fail http://localhost:8080/healthz
-dotnet test Certael.slnx
-cargo test --workspace
-```
-
-The Compose profile uses development-only credentials and plain HTTP on the
-loopback interface. It is not a production configuration.
+For a fresh development environment, follow [the Compose quickstart](docs/getting-started.md#1-run-the-development-backend).
+Existing deployments should [keep their credentials](docs/platform-upgrade.md#1-preserve-your-current-setup).
+The local HTTP profile supports loopback development only.
 
 ## Godot 4.8 and 4.7
 
 The same native add-on runs on Godot 4.8 stable and 4.7. The
-[offline sample](samples/godot/) exercises it without a server. Until a Certael
-preview includes this change, use the [source build](docs/engine-support.md#godot-48-and-47).
-For a release that includes the adapter, follow these steps.
+[offline sample](samples/godot/) exercises it without a server.
 
-1. Download `certael-godot-4.8-vX.Y.Z.zip` and `checksums-sha256.txt` from the
-   same [Certael release](https://github.com/violetweather/Certael/releases).
-2. Verify the archive against the checksum, close Godot, and extract the zip
-   into the project root. You should now have `res://addons/certael/plugin.cfg`.
+1. Verify `certael-godot-4.8-v0.5.0-alpha.1.zip` against the matching
+   [Core release](https://github.com/violetweather/Certael/releases).
+2. Close Godot and preserve generated bindings. Extract to an empty directory,
+   replace the entire `addons/certael` folder in a test copy, and check
+   `res://addons/certael/plugin.cfg`. Regenerate game-owned bindings.
 3. Reopen Godot and enable **Certael** under **Project Settings → Plugins**. This
    installs the `Certael` autoload.
 4. Initialize once and give the 32-byte session key to your authenticated game

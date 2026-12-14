@@ -38,6 +38,26 @@ if command -v c++ >/dev/null; then
   /tmp/certael-godot-agent-codec
 fi
 
+# The same web checks as the typescript-sdk and console jobs in CI. Corepack
+# reads the pinned pnpm version from each package.json.
+if command -v node >/dev/null && command -v corepack >/dev/null; then
+  node --test "engines/web/*.test.mjs"
+  cmp engines/web/certael-web.js engines/godot/addons/certael/web/certael-web.js
+  cmp engines/web/certael-web.js engines/unity/Runtime/Plugins/WebGL/certael-web.jspre
+  (cd server-sdk/typescript && corepack pnpm install --frozen-lockfile \
+    && corepack pnpm run build && corepack pnpm run test)
+  (cd console && corepack pnpm install --frozen-lockfile \
+    && corepack pnpm run build && corepack pnpm run test)
+  if [[ "${CERTAEL_VERIFY_BROWSER:-0}" == 1 ]]; then
+    (cd console && corepack pnpm exec playwright install chromium \
+      && corepack pnpm run test:e2e)
+  else
+    echo "Set CERTAEL_VERIFY_BROWSER=1 to also run the console browser tests." >&2
+  fi
+else
+  echo "Node.js with Corepack unavailable: skipped TypeScript SDK and console checks." >&2
+fi
+
 if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
   suffix="$$"
   postgres="certael-verify-pg-$suffix"

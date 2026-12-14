@@ -1,5 +1,19 @@
 # Troubleshooting
 
+## Upgrade to 0.5.0-alpha.1
+
+| What you see | Check before retrying |
+|---|---|
+| A download still says 0.4 | Select the exact v0.5.0-alpha.1 tag in each repository. If it is unavailable, keep the current version. |
+| Setup reports modified files | Inspect the old root and save local changes. Use [Update](suite-installer.md#update-from-core-040-alpha4) with the same configuration. |
+| Tables look empty after restart | Compare the Compose project, volumes and database name with the backup record. Pause writes and reconnect to the intended copy. |
+| Migration journal still ends at 025 | Confirm the target API image, database and role. Read its startup error. Never manually insert migration rows. |
+| API is ready but a session fails | Start a new match, check policy dates, registrations and the rebuilt manifest. Drain old TypeScript sessions. |
+| Agent says already installed | Inspect active, previous and pending slots under the original prefix. Skip an active target. Preserve the version directories. |
+
+If a required check fails, [roll back](platform-upgrade.md#roll-back)
+before reopening play.
+
 Start with the exact public reason or native result. Do not work around a security
 failure by disabling binding, sequence, proof, or authoritative-state checks.
 
@@ -8,12 +22,22 @@ failure by disabling binding, sequence, proof, or authoritative-state checks.
 ```bash
 docker compose -f deploy/compose/docker-compose.yml ps
 docker compose -f deploy/compose/docker-compose.yml logs api postgres redis
-curl --fail http://localhost:8080/healthz
+curl -fsS http://127.0.0.1:8080/livez
+curl -fsS http://127.0.0.1:8080/readyz
 ```
 
 Check that ports 8080, 5432, and 6379 are free and that PostgreSQL passed its
 health check. The development API listens on HTTP; HTTPS redirection behavior may
 depend on the local container environment.
+
+## API is ready but analytics is missing
+
+Run `docker compose -f deploy/compose/docker-compose.yml ps -a`. The base
+development profile should have seven services running. Check the logs of
+`analytics-worker` and `clickhouse` privately. For a 401, confirm both
+services use the same account and saved credential. Check the authenticated
+projection before admitting new matches. Recreating a volume destroys data.
+See the [rollback procedure](platform-upgrade.md#roll-back).
 
 ## Native runtime is missing
 

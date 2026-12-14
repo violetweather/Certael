@@ -5,6 +5,18 @@ namespace Certael.Server.Tests;
 public sealed class DeclarativeRuleTests
 {
     [Fact]
+    public void NumericLookingIdentifiersRemainText()
+    {
+        var evaluator = new DeclarativeRuleEvaluator();
+        var context = new RuleEvaluationContext(new Dictionary<string, object?>(), new Dictionary<string, object?>());
+        bool Equal(object left, object right) => evaluator.Evaluate(new CompareExpression(
+            ComparisonOperator.Equal, new ConstantExpression(left), new ConstantExpression(right)), context);
+        Assert.False(Equal("007", "7"));
+        Assert.Throws<RuleEvaluationException>(() => Equal("7", 7));
+        Assert.True(Equal(7UL, 7m));
+    }
+
+    [Fact]
     public void EvaluatesRequestAgainstAuthoritativeState()
     {
         var expression = new LogicalExpression(LogicalOperator.All,

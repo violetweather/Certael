@@ -70,6 +70,7 @@ public sealed class InMemoryAgentSessionLifecycle(
                 LastSequence = report.Sequence,
                 LastReportDigest = AgentReportCodec.Digest(report)
             };
+            if (state.ContentStatus != "changed") state.ContentStatus = AgentContentHealth.Read(report);
             state.LastReportAt = now;
             state.Challenge = null;
             state.ChallengeExpiresAt = null;
@@ -89,7 +90,7 @@ public sealed class InMemoryAgentSessionLifecycle(
                 return new(agentSessionId, "expired", state.LastReportAt, ["AGENT_SESSION_EXPIRED"]);
             if (state.LastReportAt is null || now - state.LastReportAt > TimeSpan.FromMinutes(2))
                 return new(agentSessionId, "degraded", state.LastReportAt, ["AGENT_REPORT_STALE"]);
-            return new(agentSessionId, "healthy", state.LastReportAt, []);
+            return AgentContentHealth.Evaluate(agentSessionId, state.LastReportAt, state.ContentStatus);
         }
     }
 
@@ -115,6 +116,7 @@ public sealed class InMemoryAgentSessionLifecycle(
         internal VerifiedAgentSession Session { get; set; } = session;
         internal byte[]? Challenge { get; set; }
         internal DateTimeOffset? ChallengeExpiresAt { get; set; }
+        internal string? ContentStatus { get; set; }
         internal DateTimeOffset? LastReportAt { get; set; }
         internal DateTimeOffset? RevokedAt { get; set; }
         internal string? RevocationReason { get; set; }

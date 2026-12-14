@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Collections.Concurrent;
@@ -22,7 +23,9 @@ public sealed record SignedProtectionProfile(
     ProtectionProfile Profile, byte[] CanonicalDocument, byte[] Digest,
     byte[] Signature, string SigningKeyId);
 
-public sealed class ProtectionProfileCompiler(ECDsa signingKey, string signingKeyId)
+/// <remarks>When set, profiles carry a hybrid ECDSA + ML-DSA signature.</remarks>
+public sealed class ProtectionProfileCompiler(ECDsa signingKey, string signingKeyId,
+    MLDsa? postQuantumKey = null)
 {
     private static readonly JsonSerializerOptions Json = new()
     { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = false };
@@ -31,7 +34,8 @@ public sealed class ProtectionProfileCompiler(ECDsa signingKey, string signingKe
     {
         byte[] canonical = Canonicalize(profile, out ProtectionProfile ordered);
         byte[] digest = SHA256.HashData(canonical);
-        return new(ordered, canonical, digest, signingKey.SignHash(digest), signingKeyId);
+        return new(ordered, canonical, digest,
+            HybridSignature.SignDigest(signingKey, postQuantumKey, digest), signingKeyId);
     }
 
     public static byte[] Canonicalize(ProtectionProfile profile, out ProtectionProfile ordered)
@@ -88,7 +92,9 @@ public sealed class ProtectionProfileCompiler(ECDsa signingKey, string signingKe
     }
 }
 
-public sealed class ProtectionProfileVerifier(IReadOnlyDictionary<string, ECDsa> trustedKeys)
+/// <remarks>Key ids listed here accept only hybrid signatures.</remarks>
+public sealed class ProtectionProfileVerifier(IReadOnlyDictionary<string, ECDsa> trustedKeys,
+    IReadOnlyDictionary<string, MLDsa>? postQuantumKeys = null)
 {
     public bool Verify(SignedProtectionProfile signed)
     {
@@ -99,7 +105,9 @@ public sealed class ProtectionProfileVerifier(IReadOnlyDictionary<string, ECDsa>
         byte[] digest = SHA256.HashData(signed.CanonicalDocument);
         return CryptographicOperations.FixedTimeEquals(canonical, signed.CanonicalDocument)
             && CryptographicOperations.FixedTimeEquals(digest, signed.Digest)
-            && key.VerifyHash(digest, signed.Signature);
+            && signed.Signature is { Length: >= 64 and <= HybridSignature.MaximumLength }
+            && HybridSignature.VerifyDigest(key,
+                HybridSignature.PostQuantumKey(postQuantumKeys, signed.SigningKeyId), digest, signed.Signature);
     }
 }
 

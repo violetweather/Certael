@@ -1,0 +1,130 @@
+# Example production values for deploy/helm/certael. Copy, then replace every
+# example.com value. Secrets are referenced by name only.
+global:
+  imageTag: "v0.5.0-alpha.1"
+  environment: Production
+
+tenants: [studio]
+
+otel:
+  endpoint: http://otel-collector.observability.svc:4317
+
+connectionStrings:
+  existingSecret: certael-connection-strings
+
+nats:
+  url: nats://nats.certael.svc:4222
+
+clickhouse:
+  url: https://clickhouse.internal.example.com:8443
+  database: certael
+  existingSecret: certael-clickhouse
+
+trust:
+  # Root for game-server/console client certificates plus your database CA.
+  clientCaSecret: certael-trust
+
+api:
+  replicas: 3
+  service:
+    type: LoadBalancer
+    loadBalancerSourceRanges:
+      - 203.0.113.0/24   # game-server egress range
+  appsettings:
+    Authentication:
+      Authority: https://identity.example.com/
+      Audience: certael-api
+    Signing:
+      ActiveKeyId: ticket-2026-10
+      PrivateKeyPemPath: /run/secrets/certael/ticket-signing.pem
+      # Hybrid ECDSA + ML-DSA-65 tickets. Make the key with: certaelctl pq-key generate
+      PostQuantumPrivateKeyPemPath: /run/secrets/certael/ticket-signing-mldsa.pem
+      RequirePostQuantum: true
+      Issuer: https://certael.example.com
+      Audience: certael-session
+    Agent:
+      SigningKeyId: agent-policy-2026-10
+      SigningPrivateKeyPath: /run/secrets/certael/agent-ed25519.key
+      # Enable together with a fresh key ID after all Agent verifiers are upgraded.
+      # PostQuantumPrivateKeyPath: /run/secrets/certael/grants.pem
+      RequireHybridGrants: false
+      Policies:
+        - PolicyId: studio-arena-ranked-v1
+          TenantId: studio
+          GameId: arena
+          EnvironmentId: production
+          RequirementMode: Required
+          ExpiresAt: "2027-01-31T00:00:00Z"
+          Stage: Enforced
+          ApprovalSubjects: [security-lead@example.com, release-manager@example.com]
+      ApprovedBuilds: []
+    ConfigurationSigning:
+      TrustedKeys:
+        - KeyId: rules-2026-q4
+          PublicKeyPemPath: /run/secrets/certael/rules-public.pem
+          PostQuantumPublicKeyPemPath: /run/secrets/certael/rules-public-mldsa.pem
+      RequirePostQuantum: true
+    Compatibility:
+      SignedManifestPath: /run/secrets/certael/compatibility.pb
+      TrustStorePath: /run/secrets/certael/compatibility-trust-store.json
+      MinimumRevision: 1
+    RateLimiting:
+      TenantPermitsPerMinute: 20000
+      IdentityPermitsPerMinute: 4000
+    Tenancy:
+      PlatformTenantId: platform
+      EnforceRegistry: true
+    PlayerReports:
+      EscalationThreshold: 5
+      EscalationWindowHours: 24
+    OpenApi:
+      Enabled: false
+
+eventWorker:
+  notifications:
+    enabled: true
+    consoleBaseUrl: https://console.example.com
+    secret: certael-notifications
+    endpoints:
+      - Name: security-discord
+        Kind: Discord
+        TenantId: studio
+        EnvironmentId: production
+        Events: [CaseOpened, BoundedActionApproved]
+        UrlFile: /run/secrets/certael-notifications/discord-url
+
+console:
+  appsettings:
+    Authentication:
+      Authority: https://identity.example.com/
+      ClientId: certael-console
+    TokenExchange:
+      Audience: certael-api
+      Scopes: >-
+        evidence:read cases:read cases:write cases:act overview:read economy:read
+        agent-policies:read agent-builds:read configurations:read sessions:read
+        audit:read notifications:read player-reports:read player-reports:triage
+        tenancy:read compatibility:read privacy:export
+  ingress:
+    enabled: true
+    className: nginx
+    host: console.example.com
+    tlsSecret: certael-console-tls
+
+networkPolicy:
+  apiIngressFrom:
+    - ipBlock: { cidr: 203.0.113.0/24 }
+  egressTo:
+    - ipBlock: { cidr: 10.0.0.0/8 }        # data services
+    - ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 169.254.169.254/32] }  # identity provider, webhooks
+
+backup:
+  enabled: true
+  s3:
+    enabled: true
+    bucket: certael-prod-backups-123456789012
+    region: us-east-1
+
+observability:
+  prometheusRule: { enabled: true }
+  grafanaDashboards: { enabled: true }

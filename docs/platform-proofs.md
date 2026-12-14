@@ -1,5 +1,13 @@
 # Platform identity and attestation
 
+When upgrading to 0.5.0-alpha.1, keep the current proof policy until
+each provider is configured. Follow [the mobile integration steps](client-integrity.md#mobile-game-server)
+for Android and Apple. The sample Apple key store belongs to the game
+database, outside the Core 026, 027 and 028 migrations. Validate receipts
+and test on real devices before requiring an attestation.
+
+For Android, follow the [Play Integrity setup](gameplay-checks.md#google-play-integrity-standard-requests). Register the verifier explicitly. The local response fixtures need a separate trial with a signed app and a Google staging account.
+
 Certael treats platform login and device attestation as different proof classes.
 
 - Steam user tickets and Epic Online Services ID tokens are **identity** proofs. They establish an authoritative vendor account/application binding. Their normalized nonce digest is intentionally empty because those login assertions do not prove device integrity or a Certael nonce.

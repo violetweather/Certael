@@ -49,7 +49,7 @@ public sealed class InMemoryAgentSessionStore(TimeProvider clock) : IAgentSessio
         lock (entry.Sync)
             return ValueTask.FromResult<AgentStoredHealth?>(new(entry.Session.AgentSessionId,
                 entry.Session.EnvironmentId, entry.Session.AuthoritativeServerId,
-                entry.Session.ExpiresAt, entry.LastReportAt, entry.RevokedAt));
+                entry.Session.ExpiresAt, entry.LastReportAt, entry.RevokedAt) { ContentStatus = entry.ContentStatus });
     }
 
     public ValueTask<bool> SetChallengeAsync(string tenantId, string agentSessionId,
@@ -95,6 +95,7 @@ public sealed class InMemoryAgentSessionStore(TimeProvider clock) : IAgentSessio
                 LastSequence = report.Sequence,
                 LastReportDigest = reportDigest.ToArray()
             };
+            if (entry.ContentStatus != "changed") entry.ContentStatus = AgentContentHealth.Read(report);
             entry.LastReportAt = acceptedAt;
             entry.Challenge = null;
             entry.ChallengeExpiresAt = null;
@@ -164,6 +165,7 @@ public sealed class InMemoryAgentSessionStore(TimeProvider clock) : IAgentSessio
         internal VerifiedAgentSession Session { get; set; } = session;
         internal byte[]? Challenge { get; set; }
         internal DateTimeOffset? ChallengeExpiresAt { get; set; }
+        internal string? ContentStatus { get; set; }
         internal DateTimeOffset? LastReportAt { get; set; }
         internal DateTimeOffset? RevokedAt { get; set; }
     }

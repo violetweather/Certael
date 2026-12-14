@@ -1,3 +1,4 @@
+using Certael.Server.Cryptography;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -199,7 +200,8 @@ public sealed record PlatformProofPolicyProfile(string PolicyId, string Version,
 public sealed record SignedPlatformProofPolicy(byte[] CanonicalPolicy, byte[] Signature,
     string KeyId, byte[] Digest);
 
-public sealed class PlatformProofPolicySigner(ECDsa key, string keyId)
+/// <remarks>When set, policies carry a hybrid ECDSA + ML-DSA signature.</remarks>
+public sealed class PlatformProofPolicySigner(ECDsa key, string keyId, MLDsa? postQuantumKey = null)
 {
     private static readonly JsonSerializerOptions CanonicalJson = new()
     {
@@ -213,22 +215,23 @@ public sealed class PlatformProofPolicySigner(ECDsa key, string keyId)
         if (key.KeySize != 256 || !PlatformProofService.Identifier(keyId))
             throw new PlatformProofException("Platform proof signing key is invalid.");
         byte[] canonical = JsonSerializer.SerializeToUtf8Bytes(profile, CanonicalJson);
-        return new(canonical, key.SignData(canonical, HashAlgorithmName.SHA256), keyId,
+        return new(canonical, HybridSignature.Sign(key, postQuantumKey, canonical), keyId,
             SHA256.HashData(canonical));
     }
 
     public static PlatformProofPolicyProfile Verify(SignedPlatformProofPolicy signed,
-        IReadOnlyDictionary<string, ECDsa> keys, DateTimeOffset now)
+        IReadOnlyDictionary<string, ECDsa> keys, DateTimeOffset now,
+        IReadOnlyDictionary<string, MLDsa>? postQuantumKeys = null)
     {
         if (signed.CanonicalPolicy is null or { Length: < 1 or > 64 * 1024 }
-            || signed.Signature is null or { Length: < 64 or > 512 }
+            || signed.Signature is null or { Length: < 64 or > HybridSignature.MaximumLength }
             || signed.Digest is not { Length: 32 }
             || !PlatformProofService.Identifier(signed.KeyId)
             || !keys.TryGetValue(signed.KeyId, out ECDsa? key) || key.KeySize != 256
             || !CryptographicOperations.FixedTimeEquals(
                 SHA256.HashData(signed.CanonicalPolicy), signed.Digest)
-            || !key.VerifyData(signed.CanonicalPolicy, signed.Signature,
-                HashAlgorithmName.SHA256))
+            || !HybridSignature.Verify(key, HybridSignature.PostQuantumKey(postQuantumKeys, signed.KeyId),
+                signed.CanonicalPolicy, signed.Signature))
             throw new PlatformProofException("Platform proof policy signature is invalid.");
         PlatformProofPolicyProfile profile;
         try
@@ -290,11 +293,11 @@ public sealed class PlatformProofException(string message, Exception? inner = nu
     : Exception(message, inner);
 
 public sealed class PlatformProofPolicyVerifier(IReadOnlyDictionary<string, ECDsa> keys,
-    TimeProvider clock)
+    TimeProvider clock, IReadOnlyDictionary<string, MLDsa>? postQuantumKeys = null)
 {
     public bool Verify(SignedPlatformProofPolicy signed)
     {
-        try { PlatformProofPolicySigner.Verify(signed, keys, clock.GetUtcNow()); return true; }
+        try { PlatformProofPolicySigner.Verify(signed, keys, clock.GetUtcNow(), postQuantumKeys); return true; }
         catch (PlatformProofException) { return false; }
     }
 }

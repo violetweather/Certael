@@ -30,6 +30,16 @@ public sealed class CompatibilityManifestTests
     }
 
     [Fact]
+    public void ExampleSupportPolicyUsesTheSupportedProductNamesExactlyOnce()
+    {
+        using JsonDocument policy = JsonDocument.Parse(File.ReadAllBytes(
+            Path.Combine(AppContext.BaseDirectory, "fixtures", "support-policy.example.json")));
+        var names = policy.RootElement.GetProperty("products").EnumerateArray()
+            .Select(item => item.GetProperty("product").GetString()).ToArray();
+        Assert.Equal(Enum.GetNames<CertaelProduct>().Order(), names.Order());
+    }
+
+    [Fact]
     public void SignedManifestProducesEveryOperationalDecision()
     {
         DateTimeOffset now = DateTimeOffset.FromUnixTimeSeconds(2_000_000_000);
@@ -54,6 +64,8 @@ public sealed class CompatibilityManifestTests
         Assert.Equal(CompatibilityState.UpdateRequired, Decide("0.1.9", 1).State);
         Assert.Equal(CompatibilityState.Deprecated, Decide("0.2.0", 1).State);
         Assert.Equal(CompatibilityState.Revoked, Decide("0.2.1", 1).State);
+        Assert.Equal(CompatibilityState.Revoked, Decide("0.2.1+linux.42", 1).State);
+        Assert.NotEqual(CompatibilityState.Revoked, Decide("0.2.1-rc.1", 1).State);
         Assert.Equal(CompatibilityState.Supported, Decide("0.3.0", 1).State);
         Assert.Equal(CompatibilityState.Unknown, Decide("0.3.0", 2).State);
         Assert.Equal(CompatibilityState.Unknown,

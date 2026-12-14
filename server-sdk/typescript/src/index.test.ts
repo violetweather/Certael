@@ -23,7 +23,8 @@ test("replay digests are deterministic and length framed", () => {
 });
 
 test("handleAction stages event and result before one commit", async () => {
-  const envelope = Uint8Array.of(1, 2, 3); const calls: string[] = [];
+  const envelope = Uint8Array.of(1, 2, 3, 0x62, 32, ...new Uint8Array(32), 0x6a, 64, ...new Uint8Array(64));
+  const calls: string[] = [];
   const transaction: AuthoritativeTransaction<{ gold: number }, { gold: number }> = {
     state: { gold: 4 }, revision: 9n,
     async stageResult() { calls.push("result"); }, async stageEvent() { calls.push("event"); },
@@ -34,7 +35,12 @@ test("handleAction stages event and result before one commit", async () => {
       actionType: "trade", request: {}, canonicalEnvelope: envelope }) },
     sessions: { find: async () => ({ ...trustedBinding(), sessionId: "session",
       bindingDigest: sessionBindingDigest({ ...bindingWithoutDigest, sessionId: "session" }) }) },
-    admission: { reserve: async () => "reserved" }, transactions: { begin: async () => transaction },
+    admission: { reserve: async (_session, _action, _sequence, _signal, chain) => {
+      assert.equal(chain?.initialSequence, 1n);
+      assert.equal(chain?.previousDigest, "0".repeat(64));
+      assert.equal(chain?.signedDigest.length, 64);
+      return "reserved";
+    } }, transactions: { begin: async () => transaction },
     execute: async () => ({ response: { gold: 5 },
       eventId: "33333333-3333-4333-8333-333333333333", eventType: "economy.v1",
       schemaVersion: 1, payload: Uint8Array.of(5), additionalEvents: [{

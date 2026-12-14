@@ -49,12 +49,16 @@ public sealed class AgentApiLifecycle(
             SHA256.HashData(approvedBuild.SignedBuildManifest));
         SignedAgentLaunchGrant grant = signer.IssueLaunchGrant(grantClaims, now);
         DateTimeOffset sessionExpiresAt = now.Add(request.SessionLifetime);
+        var bundle = new AgentLaunchBundle(sessionId, policy, grant, sessionExpiresAt,
+            approvedBuild.SignedBuildManifest.ToArray());
+        // Validate both 64 KiB transport budgets before admitting the session.
+        _ = AgentApiCodec.EncodeLaunchChannelBundle(bundle);
+        _ = AgentApiCodec.EncodeLaunchResponse(bundle);
         await store.CreateAsync(new VerifiedAgentSession(sessionId, request.TenantId,
             request.GameId, request.EnvironmentId, request.PlayerSubject, request.MatchId,
             request.BuildId, request.AgentPublicKey.ToArray(), 0, new byte[32],
             sessionExpiresAt, request.AuthoritativeServerId), cancellationToken);
-        return new(sessionId, policy, grant, sessionExpiresAt,
-            approvedBuild.SignedBuildManifest.ToArray());
+        return bundle;
     }
 
     public async ValueTask<AgentReportChallenge?> ChallengeAsync(string tenantId,
@@ -110,7 +114,7 @@ public sealed class AgentApiLifecycle(
             return new(agentSessionId, "expired", health.LastReportAt, ["AGENT_SESSION_EXPIRED"]);
         if (health.LastReportAt is null || now - health.LastReportAt > staleAfter)
             return new(agentSessionId, "degraded", health.LastReportAt, ["AGENT_REPORT_STALE"]);
-        return new(agentSessionId, "healthy", health.LastReportAt, []);
+        return AgentContentHealth.Evaluate(agentSessionId, health.LastReportAt, health.ContentStatus);
     }
 
     public async ValueTask<bool> RevokeAsync(string tenantId, string environmentId,

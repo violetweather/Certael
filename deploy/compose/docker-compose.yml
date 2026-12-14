@@ -35,7 +35,15 @@ services:
     command: ["-js", "-sd", "/data"]
     volumes: ["nats-data:/data"]
   clickhouse:
-    image: clickhouse/clickhouse-server:25-alpine
+    image: clickhouse/clickhouse-server:25.8-alpine
+    environment:
+      CLICKHOUSE_USER: certael
+      CLICKHOUSE_PASSWORD: ${CERTAEL_CLICKHOUSE_PASSWORD:?Set CERTAEL_CLICKHOUSE_PASSWORD}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   api:
     build:
       context: ../..
@@ -45,7 +53,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Postgres: ${CERTAEL_DEV_POSTGRES_CONNECTION_STRING:?Set CERTAEL_DEV_POSTGRES_CONNECTION_STRING}
       ConnectionStrings__Redis: redis:6379,abortConnect=false
-    ports: ["8080:8080"]
+    ports: ["127.0.0.1:8080:8080"]
     depends_on:
       postgres: { condition: service_healthy }
   event-worker:
@@ -69,12 +77,14 @@ services:
       Nats__Url: nats://nats:4222
       ClickHouse__Url: http://clickhouse:8123
       ClickHouse__Database: default
+      ClickHouse__Username: certael
+      ClickHouse__Password: ${CERTAEL_CLICKHOUSE_PASSWORD:?Set CERTAEL_CLICKHOUSE_PASSWORD}
       AnalyticsWorker__ConsumerName: certael-clickhouse-v1
       AnalyticsWorker__AuthorizedTenants__0: development
     depends_on:
       postgres: { condition: service_healthy }
       nats: { condition: service_started }
-      clickhouse: { condition: service_started }
+      clickhouse: { condition: service_healthy }
       redis: { condition: service_started }
   coordinator:
     profiles: ["multi-region"]
@@ -88,6 +98,7 @@ services:
       Coordinator__SigningKeyId: ${CERTAEL_COORDINATOR_SIGNING_KEY_ID:-development-transfer-key}
       Coordinator__SigningPrivateKeyPkcs8Base64: ${CERTAEL_COORDINATOR_SIGNING_KEY_PKCS8-}
       Coordinator__AllowInsecureDevelopment: "true"
+      Coordinator__DevelopmentTenantId: ${CERTAEL_TENANT_ID:-development}
     ports: ["127.0.0.1:8082:8080"]
     depends_on:
       control-postgres: { condition: service_healthy }

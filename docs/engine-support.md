@@ -1,5 +1,11 @@
 # Godot 4.8 and 4.7, Unity 6000.3.16f1, and Unreal 5.8 integration
 
+[Upgrade Core 0.4.0-alpha.4 to 0.5.0-alpha.1](platform-upgrade.md) before
+starting new sessions. Preserve generated bindings and project settings.
+Replace the entire adapter and its matching runtime and probe. Re-export,
+sign the resulting build and verify the editor and player separately.
+For protected desktop modes upgrade Agent 0.4.0-alpha.1 to 0.5.0-alpha.1.
+
 All adapters wrap the same Rust runtime through its stable C ABI. They create
 signed request envelopes; they never authorize gameplay state. Keep the envelope
 on the game's authenticated client-to-server channel rather than sending it
@@ -38,28 +44,32 @@ Editors, debug players and release players use the same per-platform
 `template_release` library. Windows exports also need `certael_c_api.dll`,
 which Godot copies alongside the extension.
 
-Local [smoke tests](testing.md#godot-desktop-smoke) covered the standard
-4.8, 4.7.2 and 4.7 stable editors and debug and release exports on Windows
-x86-64 and Linux x86-64 (WSL). macOS, mobile, Web, .NET editors and the
-optional Agent were outside this run. Certael remains a development preview.
+The 0.5.0-alpha.1 checks cover Linux x64 with Godot 4.7 and 4.8, plus a
+4.8 Web export in Chromium. See [smoke tests](testing.md#godot-desktop-smoke)
+for scope. Verify every shipping target separately.
 
 ### Install
 
-1. Download `certael-godot-4.8-vX.Y.Z.zip` from a verified Certael pre-release
-   that includes this adapter. Verify its checksum and attestation, then
-   extract it into the project root.
+1. Verify `certael-godot-4.8-v0.5.0-alpha.1.zip` and unpack it separately.
+   Close the editor. Replace `addons/certael` in a test copy of the game
+   and regenerate your bindings. The 4.7 archive is an alias.
 2. Confirm `res://addons/certael` contains the platform binaries; do not compile
    Rust, C++, SCons, or `godot-cpp` for a normal installation.
 3. Enable Certael under **Project Settings → Plugins**.
 4. Export every supported target and confirm the extension loads outside the
    editor. Missing platform binaries must fail the export preflight.
 
-To try this change before a package is published, build from source with
+To build from the target Core source, use
 `./scripts/build.sh godot --configuration Release` or
 `.\scripts\build.ps1 godot -Configuration Release`. The scripts pin and fetch
 `godot-cpp`, select MSVC on Windows, and fail if the real native library is absent.
 Copy `engines/godot/addons/certael` into the project's `addons/` directory.
 Source builds omit the optional Agent probe.
+
+For [approved content packs](client-integrity.md#godot-47-and-48-on-desktop),
+generate the index before signing the new build. Verify
+[server visibility](gameplay-checks.md#replicate-only-visible-entities-in-godot)
+in a test match.
 
 ### Use
 
@@ -153,6 +163,11 @@ optional, grace, and restriction behavior.
    import layout are included; a normal install needs no native compiler.
 3. Test Editor/Mono and player/IL2CPP builds. Include AOT and stripping checks.
 
+For [approved content packs](client-integrity.md#godot-47-and-48-on-desktop),
+generate the index before signing the new build. Verify
+[server visibility](gameplay-checks.md#replicate-only-visible-entities-in-godot)
+in a test match.
+
 ### Use
 
 ```csharp
@@ -214,6 +229,11 @@ the server applies the signed required/optional grace policy.
 3. Package every target configuration; editor success alone does not validate
    staged runtime dependencies.
 
+For [approved content packs](client-integrity.md#godot-47-and-48-on-desktop),
+generate the index before signing the new build. Verify
+[server visibility](gameplay-checks.md#replicate-only-visible-entities-in-godot)
+in a test match.
+
 ### Use from C++
 
 ```cpp
@@ -235,6 +255,11 @@ FCertaelAuthorizedAction Action =
 GameNetwork->SendAuthoritativeAction(Action.Envelope);
 ```
 
+For [approved content packs](client-integrity.md#godot-47-and-48-on-desktop),
+generate the index before signing the new build. Verify
+[server visibility](gameplay-checks.md#replicate-only-visible-entities-in-godot)
+in a test match.
+
 ### Use from Blueprints
 
 Use **Get Certael Subsystem** and use the `Try` nodes for the
@@ -253,6 +278,156 @@ Build payload bytes from typed C++ or generated schema structures; session
 activation is typed and Blueprint users do not hand-author security-critical
 JSON. A successful action node means only that an envelope was created. The
 authoritative game server still decides and commits the gameplay result.
+
+## Mobile (Android and iOS)
+
+Release packages include the native runtime for mobile:
+
+| Engine | Android | iOS |
+|---|---|---|
+| Godot 4.8 and 4.7 (mobile unverified) | `arm64` and `x86_64` extension libraries | `libcertael.ios.template_release.xcframework` |
+| Unity 6000.3 | `Runtime/Plugins/Android/libs/{arm64-v8a,armeabi-v7a,x86_64}` | `Runtime/Plugins/iOS/libcertael_c_api.a` (static, `__Internal`) |
+| Unreal 5.8 | `Native/Android/arm64-v8a/libcertael_c_api.a` | `Native/IOS/libcertael_c_api.a` |
+
+What changes on mobile:
+
+- **There is no Certael Agent.** Unity throws `PlatformNotSupportedException`
+  from `ConnectToInheritedAgent`, Unreal reports the Agent as disconnected, and
+  Godot's `connect_agent()` returns `false`. Set the Agent policy to `Optional` or
+  `Disabled` for mobile builds, never `Required`.
+- **Everything server-side still applies:** tickets, session binding, action
+  proofs, sequence and replay protection, rules, economy and relationship
+  analysis, and player reports.
+- Mobile clients are easy to modify. Treat every mobile request exactly like a
+  desktop request: validate it against server-owned state.
+
+Build the runtime yourself with `scripts/build-mobile.sh android` (Android NDK
+and `cargo-ndk`) or `scripts/build-mobile.sh ios` (macOS with Xcode). Android
+builds target API level 24 and newer.
+
+## Web exports (Godot Web and Unity WebGL)
+
+Browsers run the Certael **web runtime** ([`engines/web/certael-web.js`](../engines/web/certael-web.js))
+instead of the native library. It builds byte-identical canonical envelopes (CI
+checks it against the protocol vector) and signs them with WebCrypto Ed25519.
+The private key is a non-extractable `CryptoKey`. WebCrypto is asynchronous, so
+web calls are too.
+
+Browser requirements: WebCrypto Ed25519 (current Chrome, Edge, Firefox, and
+Safari) on a secure origin (HTTPS or `localhost`).
+
+### Godot Web
+
+1. In the web export preset, add `addons/certael/web/*.js` to
+   **Resources → Filters to export non-resource files**.
+2. Use the `_async` calls, which also work on desktop and mobile:
+
+```gdscript
+func _ready() -> void:
+    if not Certael.initialize():
+        return
+    var key := await Certael.create_session_public_key_async()
+    game_network.request_certael_ticket(key)
+
+func on_ticket_challenge(ticket_id: PackedByteArray, challenge: PackedByteArray) -> void:
+    var proof := await Certael.sign_redemption_async(ticket_id, challenge)
+    game_network.redeem_certael_ticket(ticket_id, challenge, proof)
+
+func request_craft(craft_request: PackedByteArray) -> void:
+    var envelope := await Certael.authorize_action_async(
+        "inventory.craft", "mygame.Craft.v1", 1, craft_request)
+    game_network.send_authoritative_action(envelope)
+```
+
+`activate_session` stays synchronous. On web, the synchronous key, redemption,
+and authorize calls log an error and return empty arrays.
+
+### Unity WebGL
+
+Add a `CertaelWebClient` component to a GameObject and keep it alive:
+
+```csharp
+CertaelWebClient web = certaelObject.AddComponent<CertaelWebClient>();
+byte[] key = await web.CreateSessionPublicKeyAsync();
+byte[] proof = await web.SignRedemptionAsync(ticketId, challenge);
+web.ActivateSession(binding);
+byte[] envelope = await web.AuthorizeActionAsync("inventory.craft", "mygame.Craft.v1", 1, craftRequest);
+```
+
+The package ships `Runtime/Plugins/WebGL/Certael.jslib` and
+`certael-web.jspre`; Unity links them automatically in WebGL builds.
+
+### What changes on the web
+
+- There is no Certael Agent in a browser.
+- Anyone can read and change the page's JavaScript. As on every platform, the
+  envelope proves only who sent a request; your server decides what happens.
+
+## Netcode integrations
+
+Certael does not replace your networking. These helpers carry envelopes over the
+netcode you already use and run the server-side checks on a dedicated server.
+
+The server flow is the same everywhere: resolve the connection's redeemed session,
+verify the envelope with the native runtime, admit it once (no duplicate action
+IDs, strictly increasing sequence), then call your handler, which validates the
+request against trusted state and commits it.
+
+| Netcode | Location | Compiles when | Transport |
+|---|---|---|---|
+| Mirror | `engines/unity/Runtime/Netcode/Mirror` | `MIRROR` is defined (Mirror adds it) | `NetworkMessage`, reliable channel, authenticated connections only |
+| Fish-Net 4 | `engines/unity/Runtime/Netcode/FishNet` | `FISHNET` is defined (Fish-Net adds it) | Broadcasts, reliable channel, authenticated connections only |
+| Netcode for GameObjects 2.x | `engines/unity/Runtime/Netcode/Ngo` | `com.unity.netcode.gameobjects` 2.0.0+ is installed | Named messages, `ReliableFragmentedSequenced` |
+| Unreal replication | `UCertaelReplicationComponent` | Always | Reliable server RPC with validation, reliable client RPC |
+
+### Unity server
+
+```csharp
+public sealed class Sessions : ICertaelSessionResolver
+{
+    // Fill this map when your server redeems a player's ticket.
+    public readonly Dictionary<ulong, CertaelServerSession> ByConnection = new();
+    public bool TryGetSession(ulong connectionId, out CertaelServerSession session) =>
+        ByConnection.TryGetValue(connectionId, out session);
+}
+
+public sealed class Crafting : ICertaelServerActionHandler
+{
+    public CertaelActionResponse Handle(ulong connectionId, CertaelVerifiedAction action)
+    {
+        // Decode action.Payload, check trusted inventory, commit, then answer.
+        return CertaelActionResponse.Accept(responseBytes);
+    }
+}
+
+var router = new CertaelServerRouter(sessions, new Crafting());
+CertaelMirror.RegisterServer(router);          // or CertaelFishNet / CertaelNgo
+```
+
+### Unity client
+
+```csharp
+var netcode = new CertaelNetcodeClient(certaelClient);
+netcode.ResultReceived += (requestId, response) => Debug.Log(response.PublicReason);
+CertaelMirror.RegisterClient(netcode);
+CertaelMirror.Send(netcode, "inventory.craft", "mygame.Craft.v1", 1, craftRequest);
+```
+
+`CertaelActionGuard` keeps admission state in the server process. Use it only when
+one dedicated server owns a session for its whole life. If sessions move between
+processes, admit through a durable store with a server SDK instead.
+
+### Unreal
+
+Add `UCertaelReplicationComponent` to your PlayerController.
+
+- **Client:** call `SubmitAction` with your intent. Bind `OnActionResult` for the outcome.
+- **Server:** call `SetServerSession` after redemption. Then either bind the C++
+  `ServerActionHandler` delegate, or handle `OnServerActionVerified` in Blueprint
+  and answer with `RespondToAction`.
+
+Envelopes above `MaximumPayloadBytes` (32 KiB by default) are refused, and the RPC
+validation disconnects clients that send empty or oversized envelopes.
 
 ## Platform and release checklist
 

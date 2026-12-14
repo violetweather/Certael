@@ -124,7 +124,8 @@ public static class CompatibilityEvaluator
         if (!SemanticVersion.TryParse(currentVersion, out SemanticVersion current))
             return new(CompatibilityState.Unknown, "VERSION_UNKNOWN", null, manifest.Revision);
         CompatibilityRevocation? revoked = manifest.Revocations.FirstOrDefault(value =>
-            value.Product == product && value.Version == currentVersion
+            value.Product == product && SemanticVersion.TryParse(value.Version, out var withdrawn)
+            && withdrawn == current
             && now >= value.EffectiveAt);
         CompatibilityProductRule? rule = manifest.Products.SingleOrDefault(value =>
             value.Product == product);

@@ -9,6 +9,43 @@ public sealed class ReferenceGameAdversarialTests
         new HashSet<string> { "visible" }, new HashSet<string>());
 
     [Fact]
+    public void ServerCatalogAppliesPriceAndInventoryTogether()
+    {
+        var rules = new ReferenceGameRules();
+        var state = State();
+        var catalog = new Dictionary<string, Certael.Server.Protections.CatalogOffer>
+        {
+            ["wood"] = new("wood", 50, 2, 7),
+            ["rare"] = new("rare", long.MaxValue, 2, 7)
+        };
+        ReferenceDecision Buy(string id, int count) => rules.Buy(state, new(id, count, 1), catalog,
+            DateTimeOffset.UnixEpoch, Guid.NewGuid());
+        var result = Buy("wood", 2);
+        Assert.True(result.Allowed);
+        Assert.Equal(0, result.State.Balance);
+        Assert.Equal(7, result.State.Inventory["wood"]);
+        Assert.Equal(5, state.Inventory["wood"]);
+        Assert.Equal("INSUFFICIENT_FUNDS", Buy("rare", 2).PublicReason);
+        Assert.Equal("INVALID_QUANTITY", Buy("wood", 3).PublicReason);
+        Assert.Equal("ITEM_UNAVAILABLE", Buy("gone", 1).PublicReason);
+        Assert.Equal("STATE_CHANGED", rules.Buy(result.State, new("wood", 1, 1), catalog,
+            DateTimeOffset.UnixEpoch, Guid.NewGuid()).PublicReason);
+        Assert.Equal("INVENTORY_LIMIT", rules.Buy(result.State, new("wood", 1, 2), catalog,
+            DateTimeOffset.UnixEpoch, Guid.NewGuid()).PublicReason);
+    }
+
+    [Fact]
+    public void ServerChecksEntireMovementSegment()
+    {
+        var wall = new ReferenceObstacle(0.25, -1, 0.3, 1);
+        Assert.True(wall.Intersects(new(0, 0), new(1, 0)));
+        Assert.True(wall.Intersects(new(1, 0), new(0, 0)));
+        Assert.False(wall.Intersects(new(0, 2), new(1, 2)));
+        Assert.False(new ReferenceGameRules().Move(State(), new(1, 0),
+            TimeSpan.FromMilliseconds(250), 10, 20, [wall]).Allowed);
+    }
+
+    [Fact]
     public void ClientCannotForgeEconomyInventoryVisibilityCooldownOrRewards()
     {
         var rules = new ReferenceGameRules(); var state = State();

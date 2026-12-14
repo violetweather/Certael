@@ -1,5 +1,7 @@
 # Post-1 security platform
 
+For Core 0.4.0-alpha.4, follow [the 0.5.0-alpha.1 upgrade guide](platform-upgrade.md) and use [acceptance status](acceptance-status.md) for release gates. The original milestone below records the earlier platform scope.
+
 Version `0.4.0-alpha.1` is the first deployable post-1 platform release. Every new subsystem is feature flagged and independently deployable.
 
 | Capability | Deployable | Authoritative state | Default mode |

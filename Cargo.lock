@@ -74,7 +74,7 @@ dependencies = [
 
 [[package]]
 name = "certael-c-api"
-version = "0.4.0-alpha.4"
+version = "0.5.0-alpha.1"
 dependencies = [
  "certael-core",
  "uuid",
@@ -82,7 +82,7 @@ dependencies = [
 
 [[package]]
 name = "certael-core"
-version = "0.4.0-alpha.4"
+version = "0.5.0-alpha.1"
 dependencies = [
  "ed25519-dalek",
  "getrandom",
@@ -95,7 +95,7 @@ dependencies = [
 
 [[package]]
 name = "certael-load"
-version = "0.4.0-alpha.4"
+version = "0.5.0-alpha.1"
 dependencies = [
  "certael-core",
  "ed25519-dalek",
@@ -104,7 +104,7 @@ dependencies = [
 
 [[package]]
 name = "certael-node"
-version = "0.4.0-alpha.4"
+version = "0.5.0-alpha.1"
 dependencies = [
  "certael-core",
  "certael-wasm",
@@ -114,14 +114,25 @@ dependencies = [
 
 [[package]]
 name = "certael-reference-repeated-reward-rule"
-version = "0.4.0-alpha.4"
+version = "0.5.0-alpha.1"
 dependencies = [
  "certael-wasm-guest",
 ]
 
 [[package]]
+name = "certael-server"
+version = "0.5.0-alpha.1"
+dependencies = [
+ "certael-core",
+ "serde",
+ "sha2 0.10.9",
+ "thiserror",
+ "uuid",
+]
+
+[[package]]
 name = "certael-wasm"
-version = "0.4.0-alpha.4"
+version = "0.5.0-alpha.1"
 dependencies = [
  "sha2 0.10.9",
  "thiserror",
@@ -132,14 +143,14 @@ dependencies = [
 
 [[package]]
 name = "certael-wasm-check"
-version = "0.4.0-alpha.4"
+version = "0.5.0-alpha.1"
 dependencies = [
  "certael-wasm",
 ]
 
 [[package]]
 name = "certael-wasm-guest"
-version = "0.4.0-alpha.4"
+version = "0.5.0-alpha.1"
 
 [[package]]
 name = "cfg-if"
