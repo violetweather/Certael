@@ -21,7 +21,7 @@
     "README.md", "LICENSE"
   ],
   "scripts": { "build": "tsc -p tsconfig.json", "test": "node --test dist/*.test.js" },
-  "devDependencies": { "@types/node": "24.10.13", "typescript": "7.0.2" },
+  "devDependencies": { "@types/node": "26.6.12", "typescript": "7.0.2" },
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "https://github.com/violetweather/Certael.git" },
   "publishConfig": { "access": "public", "provenance": true }
