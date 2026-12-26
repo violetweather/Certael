@@ -22,7 +22,11 @@ public static class RelayHost
             options.Limits.MaxConcurrentConnections = 32;
         });
         builder.Services.ConfigureHttpJsonOptions(o =>
-            o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
+        {
+            o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
+            o.SerializerOptions.RespectNullableAnnotations = true;
+            o.SerializerOptions.RespectRequiredConstructorParameters = true;
+        });
         string? fixture = Environment.GetEnvironmentVariable("RELAY_PROBE_ROOT");
         if (fixture != null) builder.Services.AddSingleton(_ => new AgentTrial(fixture));
         builder.Services.AddSingleton(matchClock ?? TimeProvider.System);
@@ -44,7 +48,7 @@ public static class RelayHost
         {
             var agent = app.Services.GetRequiredService<AgentTrial>();
             app.MapPost("/hello", (AgentTrial.Hello h, Match m, CancellationToken ct) => agent.Open(h, m, ct));
-            app.MapPost("/report", (AgentTrial.Submission s, CancellationToken ct) => agent.Submit(s, ct));
+            app.MapPost("/report", (AgentTrial.Submission s, Match m, CancellationToken ct) => agent.Submit(s, m, ct));
         }
         app.MapPost("/join", (Join j, Match match) => match.Join(j));
         app.MapPost("/start", (Proof proof, Match match, CancellationToken ct) => match.Start(proof, ct));
@@ -126,13 +130,14 @@ sealed class Match(TimeProvider clock, AgentTrial? trial = null) : IDisposable
     private readonly SemaphoreSlim serial = new(1, 1);
     public async Task<IResult> Play(Turn input, CancellationToken ct)
     {
-        if (input.Token is not { Length: 64 } || trial != null && !trial.Active(input.Token)) return Results.Unauthorized();
+        if (input.Token is not { Length: 64 }) return Results.Unauthorized();
         await serial.WaitAsync(ct);
         try
         {
             Player? me;
             lock (gate)
-                if (!players.TryGetValue(input.Token, out me) || me.Until <= DateTimeOffset.UtcNow)
+                if (!players.TryGetValue(input.Token, out me) || me.Until <= DateTimeOffset.UtcNow ||
+                    trial != null && !trial.Active(me.Subject))
                     return Results.Unauthorized();
             string reason = "READY";
             if (input.Envelope is { } bytes)

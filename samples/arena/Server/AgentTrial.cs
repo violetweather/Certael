@@ -54,21 +54,23 @@ sealed class AgentTrial : IDisposable
 
     public async Task<IResult> Open(Hello hello, Match match, CancellationToken ct)
     {
-        if (hello.Token == null || hello.Key is not { Length: 32 } || hello.Build != build ||
-            match.Subject(hello.Token) is not { } subject || !bound.TryAdd(hello.Token, "pending"))
+        if (hello.Key is not { Length: 32 } || hello.Build != build ||
+            match.Subject(hello.Token) is not { } subject || !bound.TryAdd(subject, "pending"))
             return Results.Unauthorized();
         var grant = await lifecycle.LaunchAsync(new("local", "arena", "dev", subject,
             "round", "host", build, hello.Key, policy, TimeSpan.FromMinutes(5)), ct);
-        bound[hello.Token] = grant.AgentSessionId;
         var challenge = await lifecycle.ChallengeAsync("local", "dev", "host", grant.AgentSessionId, ct);
+        bound[subject] = grant.AgentSessionId;
         return Results.Ok(new { policy = AgentGrantCodec.EncodeSignedPolicy(grant.Policy),
             grant = AgentGrantCodec.EncodeSignedLaunchGrant(grant.Grant), manifest = grant.SignedBuildManifest,
             challenge = AgentApiCodec.EncodeChallenge(challenge!) });
     }
 
-    public async Task<IResult> Submit(Submission body, CancellationToken ct)
+    public async Task<IResult> Submit(Submission body, Match match, CancellationToken ct)
     {
-        if (body.Token == null || body.Report == null || !bound.TryGetValue(body.Token, out var id))
+        // Only a live server-issued player can complete the challenge for that player.
+        if (match.Subject(body.Token) is not { } subject || !bound.TryGetValue(subject, out var id) ||
+            id is "pending" or "consumed")
             return Results.Unauthorized();
         AgentIntegrityReport report;
         try { report = AgentReportCodec.Decode(body.Report); }
@@ -76,10 +78,11 @@ sealed class AgentTrial : IDisposable
         if (report.AgentSessionId != id ||
             await lifecycle.SubmitAsync("local", "dev", "host", report, ct) != AgentReportDecision.Accepted)
             return Results.Unauthorized();
-        admitted[body.Token] = DateTimeOffset.UtcNow.AddSeconds(60);
+        if (!bound.TryUpdate(subject, "consumed", id)) return Results.Unauthorized();
+        admitted[subject] = DateTimeOffset.UtcNow.AddSeconds(60);
         return Results.Ok(new { accepted = true });
     }
 
-    public bool Active(string token) => admitted.TryGetValue(token, out var until) && until > DateTimeOffset.UtcNow;
+    public bool Active(string subject) => admitted.TryGetValue(subject, out var until) && until > DateTimeOffset.UtcNow;
     public void Dispose() => key.Dispose();
 }

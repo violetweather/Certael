@@ -19,6 +19,22 @@ public class RelayTests
         public void Advance() => Interlocked.Add(ref ticks, TimeSpan.FromMilliseconds(180).Ticks);
     }
 
+    [Theory]
+    [InlineData("/play", "{}")]
+    [InlineData("/play", "{\"token\":null}")]
+    [InlineData("/join", "{}")]
+    [InlineData("/join", "{\"key\":null}")]
+    public async Task MissingOrNullCredentialsAreRejectedAtBinding(string path, string json)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var app = relay::RelayHost.Create([], web => web.UseTestServer());
+        await app.StartAsync(ct);
+        using var http = app.GetTestClient();
+        using var body = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+        using var response = await http.PostAsync(path, body, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Fact]
     public async Task NativeUnityClientsUseRealServerAdmissionAndViewFiltering()
     {
