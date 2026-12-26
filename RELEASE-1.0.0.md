@@ -13,6 +13,8 @@ The API schema stays at 028 and the separate coordinator schema stays at
 
 ## Before deployment
 
+For the 1.0.0 Linux and macOS Setup packages, follow the [two extraction steps](docs/suite-installer.md#extract-the-100-installer). Use the ZIP on Windows.
+
 Windows Authenticode, macOS Developer ID signing and notarization are absent.
 Keep required publisher checks intact. Verify package checksums, provenance,
 Sigstore bundles and the signed suite manifest. The companion has three

@@ -72,8 +72,35 @@ for runtime requirements and components with separate signing systems.
 
 For a guided operating-system UI, download the `certael-setup-<runtime>` archive
 for your platform from the same GitHub release as the signed suite manifest and
-trust store. Extract it, then run `Certael.Setup.exe` on Windows or
-`Certael.Setup` on Linux/macOS.
+trust store. Verify the outer download against the release checksum and provenance first.
+
+### Extract the 1.0.0 installer
+
+On Windows, choose `certael-setup-win-x64-v1.0.0.zip`, extract it once and
+open `Certael.Setup.exe` if publisher policy permits.
+
+The **Linux and macOS 1.0.0 Setup** downloads contain another archive with
+the same name. Extract each layer into a different empty directory so you
+keep the verified download intact. From the download directory, run this
+in Bash. For macOS use `osx-arm64` (Apple silicon) or `osx-x64` (Intel).
+
+```bash
+(
+  set -eu
+  rid=linux-x64
+  file="certael-setup-$rid-v1.0.0.tar.gz"
+  work=$(mktemp -d)
+  mkdir "$work/outer" "$work/app"
+  tar -xzf "$file" -C "$work/outer"
+  tar -xzf "$work/outer/$file" -C "$work/app"
+  test -x "$work/app/Certael.Setup"
+  printf 'Setup path: %s\n' "$work/app/Certael.Setup"
+)
+```
+
+If OS policy permits, open the printed path. Keep platform signature checks
+enabled. These extra steps apply only to those three Setup downloads. The
+Agent and engine packages use their own installation procedures.
 
 The app supports install, update, repair, inventory inspection, uninstall, and
 interrupted-plan recovery. Each operation follows three explicit phases:

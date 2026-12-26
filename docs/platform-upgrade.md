@@ -24,7 +24,7 @@ stay on an approved version. For 0.4 deployments first follow the
 | Your installation | What changes |
 |---|---|
 | Existing Core backend | [Back up and drain](#upgrade-an-existing-installation), update Core, verify 028, then restart the workers. |
-| Certael Setup | Choose **Update** at the existing root after backup and drain. [CLI steps](suite-installer.md#update-from-core-050-alpha1). |
+| Certael Setup | [Extract both layers on Linux and macOS](suite-installer.md#extract-the-100-installer). Choose **Update** at the existing root after backup and drain. [CLI steps](suite-installer.md#update-from-core-050-alpha1). |
 | Godot, Unity or Unreal project | After backend readiness, [update the game](#update-the-game) and sign the new export. |
 | Protected desktop mode | Update the Agent once per machine in its existing location. Follow `docs/INSTALLING.md` in the Agent archive. |
 | Already at the target | Skip completed steps and [check the result](#validate-before-reopening-play). |
