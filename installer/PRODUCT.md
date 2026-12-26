@@ -42,4 +42,4 @@ Meet WCAG 2.2 AA-equivalent desktop behavior: complete keyboard operation, visib
 
 ## Upgrade checks
 
-For [0.4.0-alpha.4 to 0.5.0-alpha.1](../docs/suite-installer.md#update-from-core-040-alpha4), the operator uses Update at the existing root and then checks the Core database and desktop Agent separately.
+For [0.5.0-alpha.1 to 1.0.0](../docs/suite-installer.md#update-from-core-050-alpha1), the operator uses Update at the existing root and then checks the Core database and desktop Agent separately.

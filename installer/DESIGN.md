@@ -65,4 +65,4 @@ The setup application uses a quiet two-column workspace: a narrow persistent pha
 
 ## Upgrade checks
 
-When reviewing the 0.4.0-alpha.4 to 0.5.0-alpha.1 update, show the existing root, component changes and verification outcome before Apply. Keep recovery steps distinct from fresh installation.
+When reviewing the 0.5.0-alpha.1 to 1.0.0 update, show the existing root, component changes and verification outcome before Apply. Keep recovery steps distinct from fresh installation.

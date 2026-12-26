@@ -1,16 +1,30 @@
-# Upgrade to Certael 0.5.0-alpha.1
+# Upgrade to Certael 1.0.0
 
-Go directly from [Core 0.4.0-alpha.4](https://github.com/violetweather/Certael/releases/tag/v0.4.0-alpha.4)
-to **Core 0.5.0-alpha.1**. If you use the desktop companion, move from
-[Agent 0.4.0-alpha.1](https://github.com/violetweather/Certael-Agent/releases/tag/v0.4.0-alpha.1)
-to **Agent 0.5.0-alpha.1** in the same rollout. No intermediate install is required.
+Go directly from [Core 0.5.0-alpha.1](https://github.com/violetweather/Certael/releases/tag/v0.5.0-alpha.1)
+to **Core 1.0.0**. If you use the desktop companion, move from
+[Agent 0.5.0-alpha.1](https://github.com/violetweather/Certael-Agent/releases/tag/v0.5.0-alpha.1)
+to **Agent 1.0.0** in the same rollout. No intermediate install is required.
+
+## Scope of the upgrade
+
+1.0.0 keeps the action protocol, Agent protocol and native C ABI at v1.
+A healthy 0.5.0-alpha.1 database already ends at **028**. The optional
+coordinator journal remains at **003**. This upgrade adds no automatic SQL
+migration. The [reward ledger](readiness.md#integrate-server-protections)
+is a separate game-owned migration. Keep Vault and other optional changes
+separate from the version change.
+
+Review [release limitations](../RELEASE-1.0.0.md). Preserve enforced
+publisher checks. If your installation requires OS signing or notarization
+stay on an approved version. For 0.4 deployments first follow the
+[previous runbook](https://github.com/violetweather/Certael/blob/v0.5.0-alpha.1/docs/platform-upgrade.md).
 
 ## Choose a path
 
 | Your installation | What changes |
 |---|---|
-| Existing Core backend | [Back up and drain](#upgrade-an-existing-installation), update Core, check migrations 026, 027 and 028, then restart the workers. |
-| Certael Setup | Choose **Update** at the existing root after backup and drain. [CLI steps](suite-installer.md#update-from-core-040-alpha4). |
+| Existing Core backend | [Back up and drain](#upgrade-an-existing-installation), update Core, verify 028, then restart the workers. |
+| Certael Setup | Choose **Update** at the existing root after backup and drain. [CLI steps](suite-installer.md#update-from-core-050-alpha1). |
 | Godot, Unity or Unreal project | After backend readiness, [update the game](#update-the-game) and sign the new export. |
 | Protected desktop mode | Update the Agent once per machine in its existing location. Follow `docs/INSTALLING.md` in the Agent archive. |
 | Already at the target | Skip completed steps and [check the result](#validate-before-reopening-play). |
@@ -18,13 +32,13 @@ to **Agent 0.5.0-alpha.1** in the same rollout. No intermediate install is requi
 
 ## Check the files
 
-Select **v0.5.0-alpha.1** on [Core Releases](https://github.com/violetweather/Certael/releases)
+Select **v1.0.0** on [Core Releases](https://github.com/violetweather/Certael/releases)
 and, if needed, [Agent Releases](https://github.com/violetweather/Certael-Agent/releases).
 Keep downloads separate. Both projects use `checksums-sha256.txt`. Agent
 filenames omit the version. Verify the tag and checksum together. If any
 required artifact is missing, keep the current installation.
 
-- **Setup users** need the matching Setup archive, `certael-suite-v0.5.0-alpha.1.signed.json`
+- **Setup users** need the matching Setup archive, `certael-suite-v1.0.0.signed.json`
   and independently trusted `certael-release-keys.json`.
 - **Standalone users** need their [engine archive](installing-prebuilt.md)
   and [server packages](#update-the-game). Verify each file against the
@@ -52,24 +66,23 @@ any failed command. Automation should follow [AGENTS.md](../AGENTS.md).
   if moving from the old default account. Keep the password the same on
   both sides. Helm uses the existing ClickHouse Secret.
 - Pause new admissions, finish matches and drain TypeScript Redis sessions.
-  Replace all session writers together. Old entries lack the previous action
-  digest. Do not flush Redis. Update any [custom store](typescript-server-sdk.md#admissionstore).
+  Replace all session writers together. Do not flush Redis. Update any [custom store](typescript-server-sdk.md#admissionstore).
 
 ### 2. Start the new API first
 
-For a managed installation, [update the signed suite](suite-installer.md#update-from-core-040-alpha4)
+For a managed installation, [update the signed suite](suite-installer.md#update-from-core-050-alpha1)
 or use your [deployment process](production-deployment.md). Start one new API
 instance against the intended staging database and check its journal before
 rolling out the others. Skip the development commands on managed hosts.
 
 The commands below assume a **restored development copy** under the Compose
-project `certael05trial`. Replace that example with the exact staging project
+project `certael10trial`. Replace that example with the exact staging project
 name containing your restored volumes. Changing the name can silently select
 an empty database. Verify your expected data before proceeding. Never run the
 fresh setup block on an existing project.
 
 ```bash
-export COMPOSE_PROJECT_NAME=certael05trial
+export COMPOSE_PROJECT_NAME=certael10trial
 stack() { docker compose -f deploy/compose/docker-compose.yml "$@"; }
 stack config --quiet
 stack build api event-worker analytics-worker
@@ -82,7 +95,7 @@ stack exec -T postgres psql -X -U certael -d certael -v ON_ERROR_STOP=1 -c \
   "SELECT migration_id FROM certael_schema_migrations ORDER BY migration_id DESC LIMIT 3;"
 ```
 
-The API applies missing migrations at startup. The original journal ends at `025_relationship_analysis.sql`. Expect these last three rows
+The API applies missing migrations at startup. The source and target journals both end at 028. Expect these last three rows
 in descending order. Keep the workers stopped if either probe fails, the
 database is unexpected or any row is missing. Never edit the journal by hand.
 
@@ -94,8 +107,8 @@ database is unexpected or any row is missing. Never edit the journal by hand.
 
 Migration 028 applies even without a desktop Agent or hybrid keys.
 For a managed deployment use the [deployment guide](production-deployment.md)
-and the same ordering. The Helm chart is `0.5.0-alpha.2` with app version
-`v0.5.0-alpha.1`. Use reviewed images built from the supplied revision.
+and the same ordering. The Helm chart is `1.0.0` with app version
+`v1.0.0`. Use reviewed images built from the supplied revision.
 
 ### 3. Bring the workers back
 
@@ -136,23 +149,24 @@ dotnet build cli/Certael.Cli -c Release
 
 ## Update the game
 
-Choose the rows that apply. Use the same `0.5.0-alpha.1` build for the
+Choose the rows that apply. Use the same `1.0.0` build for the
 server SDK and complete adapter. Close the editor and keep the old game
 export, generated bindings and project settings outside the replacement folder.
 
 | Component | Action |
 |---|---|
-| .NET server | Extract `certael-managed-v0.5.0-alpha.1.tar.gz`. [Use the local NuGet feed](../server-sdk/Certael.Server/README.md) and rebuild. |
+| .NET server | Extract `certael-managed-v1.0.0.tar.gz`. [Use the local NuGet feed](../server-sdk/Certael.Server/README.md) and rebuild. |
 | Node server | [Install the JS and native pair](typescript-server-sdk.md#install-from-a-certael-release). Start fresh sessions. |
-| Rust, Go, Java or Python | [Extract the SDK bundle](server-sdks.md#installing-from-the-release-bundle). Python uses `0.5.0a1`. |
+| Rust, Go, Java or Python | [Extract the SDK bundle](server-sdks.md#installing-from-the-release-bundle). Python uses `1.0.0`. |
 | Godot 4.7 or 4.8 | [Replace the whole add-on](engine-support.md#godot-48-and-47) with the matching package. Install one archive for the editor. |
 | Unity or Unreal | Build for the target from the supplied source. Test an exported player before admission. |
-| Desktop Agent | Install `0.5.0-alpha.1` at the same prefix only for modes that require it. Preserve both the installation root and game registrations. |
+| Desktop Agent | Install `1.0.0` at the same prefix only for modes that require it. Preserve both the installation root and game registrations. |
 | Web and mobile | Use the appropriate runtime and [platform proofs](platform-proofs.md). Skip the desktop installer. |
 
 Use the matching `certaelctl` from Setup. From the target Core source
 you can run the CLI with .NET 10. Replace `doctor` with the desired command.
-This check only reports prerequisites.
+The local check verifies signed actions and replay rejection. Add `--root` and
+`--api` to [inspect the deployment](readiness.md#check-a-development-install).
 
 ```bash
 dotnet run --project cli/Certael.Cli -c Release -- doctor
@@ -165,6 +179,11 @@ with a higher signed revision and current dates. The action and Agent protocols
 remain v1. Check scripts for string enum responses and retest typed YAML rules
 in shadow mode.
 
+Compare any planned rule edits with `certaelctl rules compare` before
+promoting them. Rehearse the [two-player sample](../samples/arena/README.md)
+and test one real game action. Use the new Agent binary's `doctor` command
+against the existing prefix before enabling protected sessions.
+
 Keep the existing signing settings during the first trial. Enable [hybrid
 grants, content profiles and mobile proofs](client-integrity.md) separately
 once all consumers support them. See [post-quantum coverage](post-quantum.md)
@@ -173,7 +192,7 @@ Leave the optional whole-game quota at zero until per-replica usage is known.
 
 ## Validate before reopening play
 
-- [ ] Both probes pass, the journal advanced from 025 through 028, expected pre-upgrade data remains
+- [ ] Both probes pass, the journal remains at 028, expected pre-upgrade data remains
   present and all seven default services stay up after a restart.
 - [ ] The installed server SDK and adapter match the approved manifest. A new
   session starts, reconnects and produces one accepted and one rejected action.
@@ -181,11 +200,11 @@ Leave the optional whole-game quota at zero until per-replica usage is known.
 - [ ] The operator sees the right studio's event, case and test notification.
   Check [workload identity](authorization.md) for these operations. Loopback
   HTTP alone cannot exercise authenticated routes.
-- [ ] Where required, the launcher reports `active.version` of `0.5.0-alpha.1`
+- [ ] Where required, the launcher reports `active.version` of `1.0.0`
   and a registered game completes a protected launch. Record skipped checks.
 
 Keep admissions paused if any required step fails.
-See [troubleshooting](troubleshooting.md#upgrade-to-050-alpha1).
+See [troubleshooting](troubleshooting.md#upgrade-to-100).
 
 ## Roll back
 

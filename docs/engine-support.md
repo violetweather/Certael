@@ -1,10 +1,10 @@
 # Godot 4.8 and 4.7, Unity 6000.3.16f1, and Unreal 5.8 integration
 
-[Upgrade Core 0.4.0-alpha.4 to 0.5.0-alpha.1](platform-upgrade.md) before
+[Upgrade Core 0.5.0-alpha.1 to 1.0.0](platform-upgrade.md) before
 starting new sessions. Preserve generated bindings and project settings.
 Replace the entire adapter and its matching runtime and probe. Re-export,
 sign the resulting build and verify the editor and player separately.
-For protected desktop modes upgrade Agent 0.4.0-alpha.1 to 0.5.0-alpha.1.
+For protected desktop modes upgrade Agent 0.5.0-alpha.1 to 1.0.0.
 
 All adapters wrap the same Rust runtime through its stable C ABI. They create
 signed request envelopes; they never authorize gameplay state. Keep the envelope
@@ -50,7 +50,7 @@ for scope. Verify every shipping target separately.
 
 ### Install
 
-1. Verify `certael-godot-4.8-v0.5.0-alpha.1.zip` and unpack it separately.
+1. Verify `certael-godot-4.8-v1.0.0.zip` and unpack it separately.
    Close the editor. Replace `addons/certael` in a test copy of the game
    and regenerate your bindings. The 4.7 archive is an alias.
 2. Confirm `res://addons/certael` contains the platform binaries; do not compile

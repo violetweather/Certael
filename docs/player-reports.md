@@ -1,6 +1,6 @@
 # Player reports
 
-After the [0.5.0-alpha.1 API reaches 028](platform-upgrade.md#validate-before-reopening-play), submit a staging report, confirm it appears once in the correct studio and verify a [test notification](notifications.md) before enabling real delivery.
+After the [1.0.0 API reaches 028](platform-upgrade.md#validate-before-reopening-play), submit a staging report, confirm it appears once in the correct studio and verify a [test notification](notifications.md) before enabling real delivery.
 
 Players can report suspected cheaters. Your **authenticated game server** relays
 each report to Certael; clients never call Certael directly.

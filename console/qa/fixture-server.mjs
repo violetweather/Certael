@@ -106,7 +106,7 @@ const operationsFixture = (url, method) => {
       category: index % 2 ? 'aim-assist' : 'wallhack', description: index === 0 ? 'Tracked me through two walls.' : null,
       submittedBy: 'arena-eu-04', state: index === 5 ? 'Escalated' : 'Open', linkedCaseId: index === 5 ? cases[0].caseId : null,
       triagedBy: index === 5 ? 'certael-player-reports' : null, triageReason: null, triagedAt: null, createdAt: iso(index * 9), expiresAt: iso(-43_200) })))
-    case '/bff/api/status/compatibility': return { product: 'core', version: '0.5.0-alpha.1', protocolVersion: 1,
+    case '/bff/api/status/compatibility': return { product: 'core', version: '1.0.0', protocolVersion: 1,
       state: 'Supported', reason: 'SUPPORTED', recommendedVersion: null, manifestRevision: 7,
       manifestExpiresAt: new Date(now + 40 * 86_400_000).toISOString(), allowsNewProtectedSession: true }
     case '/bff/api/notifications/deliveries': return [

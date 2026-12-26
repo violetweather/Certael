@@ -1,7 +1,7 @@
 # Example production values for deploy/helm/certael. Copy, then replace every
 # example.com value. Secrets are referenced by name only.
 global:
-  imageTag: "v0.5.0-alpha.1"
+  imageTag: "v1.0.0"
   environment: Production
 
 tenants: [studio]

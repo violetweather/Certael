@@ -114,4 +114,4 @@ no inline scripts, no inline `<style>` elements and no `data:` URLs.
 
 ## Upgrade checks
 
-For the 0.5.0-alpha.1 upgrade, repeat [the console checks](../docs/console-setup.md) with the matching BFF, including sign-in, retained case history and keyboard playback. The audit above covers the original build.
+For the 1.0.0 upgrade, repeat [the console checks](../docs/console-setup.md) with the matching BFF, including sign-in, retained case history and keyboard playback. The audit above covers the original build.

@@ -1,7 +1,7 @@
 # Certael Agent integration
 
-[Upgrade Core 0.4.0-alpha.4](platform-upgrade.md) and Agent 0.4.0-alpha.1
-to 0.5.0-alpha.1. Preserve installation trust and registrations separately.
+[Upgrade Core 0.5.0-alpha.1](platform-upgrade.md) and Agent 0.5.0-alpha.1
+to 1.0.0. Preserve installation trust and registrations separately.
 Check `active.version` and the previous slot using the Agent package's
 `docs/INSTALLING.md` and `docs/UPDATES.md`. The API needs migration 028 even
 when Agent is disabled. Keep hybrid grants optional until every reader is updated.
@@ -99,8 +99,8 @@ with a signed whole-build manifest. Set `BUILD_EXPIRES_UTC` to the approved futu
 
 ```bash
 dotnet run --project cli/Certael.Cli -- agent-build request \
-  ./export tenant game staging BUILD_ID godot 0.5.0-alpha.1 \
-  0.5.0-alpha.1 "$BUILD_EXPIRES_UTC" release \
+  ./export tenant game staging BUILD_ID godot 1.0.0 \
+  1.0.0 "$BUILD_EXPIRES_UTC" release \
   agent-build-request.json
 ```
 

@@ -1,6 +1,6 @@
 # Certael for Unreal Engine 5.8
 
-To upgrade from 0.4.0-alpha.4 to 0.5.0-alpha.1, close the editor, preserve project-owned settings, replace the full plugin in a staging copy and rebuild the target. Test a packaged game on the intended OS before distribution.
+To upgrade from 0.5.0-alpha.1 to 1.0.0, close the editor, preserve project-owned settings, replace the full plugin in a staging copy and rebuild the target. Test a packaged game on the intended OS before distribution.
 
 Copy the extracted `Certael` directory into the project's `Plugins` directory,
 enable the plugin, and restart the editor. Release packages contain the Core

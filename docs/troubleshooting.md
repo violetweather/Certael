@@ -1,13 +1,13 @@
 # Troubleshooting
 
-## Upgrade to 0.5.0-alpha.1
+## Upgrade to 1.0.0
 
 | What you see | Check before retrying |
 |---|---|
-| A download still says 0.4 | Select the exact v0.5.0-alpha.1 tag in each repository. If it is unavailable, keep the current version. |
-| Setup reports modified files | Inspect the old root and save local changes. Use [Update](suite-installer.md#update-from-core-040-alpha4) with the same configuration. |
+| A download still says 0.5 | Select the exact v1.0.0 tag in each repository. If it is unavailable, keep the current version. |
+| Setup reports modified files | Inspect the old root and save local changes. Use [Update](suite-installer.md#update-from-core-050-alpha1) with the same configuration. |
 | Tables look empty after restart | Compare the Compose project, volumes and database name with the backup record. Pause writes and reconnect to the intended copy. |
-| Migration journal still ends at 025 | Confirm the target API image, database and role. Read its startup error. Never manually insert migration rows. |
+| Migration journal ends before 028 | Stop and confirm the source version, database and role. Read its startup error. Never manually insert migration rows. |
 | API is ready but a session fails | Start a new match, check policy dates, registrations and the rebuilt manifest. Drain old TypeScript sessions. |
 | Agent says already installed | Inspect active, previous and pending slots under the original prefix. Skip an active target. Preserve the version directories. |
 

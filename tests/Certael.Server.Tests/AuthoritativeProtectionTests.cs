@@ -83,6 +83,20 @@ public sealed class AuthoritativeProtectionTests
     }
 
     [Fact]
+    public void NonFiniteMovementStateCannotReachWorldQueries()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var guard = new AuthoritativeMovementGuard(new MovementPolicy(10, 20, 15, TimeSpan.FromSeconds(2)));
+        var valid = new MovementState(0, 0, 0, 0, 0, 0, now, 4);
+        foreach (var state in new[] { valid with { VelocityZ = double.NaN }, valid with { X = double.PositiveInfinity } })
+        {
+            var decision = guard.Evaluate(Guid.NewGuid(), new MovementIntent(1, 0, 0, now, 4),
+                state, now.AddSeconds(1), (_, _) => throw new InvalidOperationException("Invalid state reached query."));
+            Assert.Equal("INVALID_COORDINATES", decision.PublicReason);
+        }
+    }
+
+    [Fact]
     public void EconomyAndVisibilityUseAuthoritativeState()
     {
         Assert.False(AuthoritativeEconomyGuard.ValidateDebit(new(101, 2), new(100, 2), 1_000).Passed);

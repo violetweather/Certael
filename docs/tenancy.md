@@ -1,6 +1,6 @@
 # Tenants, games, and environments
 
-After [upgrading to 0.5.0-alpha.1](platform-upgrade.md), verify each existing game and environment before enabling registry enforcement. For [multi-region operation](multi-region-continuity.md), map each permitted workload certificate to its tenant before starting the new coordinator. Verify each studio separately after control migration 003.
+After [upgrading to 1.0.0](platform-upgrade.md), verify each existing game and environment before enabling registry enforcement. For [multi-region operation](multi-region-continuity.md), map each permitted workload certificate to its tenant before starting the new coordinator. Verify each studio separately after control migration 003.
 
 Certael scopes every record to a tenant and an environment from the caller's
 token. The tenancy registry adds an explicit list of which games exist and where

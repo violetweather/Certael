@@ -1,6 +1,6 @@
 # Certael suite release keys
 
-Before [updating an existing suite to 0.5.0-alpha.1](../../docs/suite-installer.md#update-from-core-040-alpha4), verify the trust store independently and preserve the approved previous set. This public store remains on its published signing format. Follow [hybrid suite testing](../../docs/suite-installer.md#hybrid-manifests) with a separate staging store. Do not replace the published store with generated test keys.
+Before [updating an existing suite to 1.0.0](../../docs/suite-installer.md#update-from-core-050-alpha1), verify the trust store independently and preserve the approved previous set. This public store remains on its published signing format. Follow [hybrid suite testing](../../docs/suite-installer.md#hybrid-manifests) with a separate staging store. Do not replace the published store with generated test keys.
 
 `certael-release-keys.json` is the public trust store used to verify canonical
 suite manifests. It contains no private key material.

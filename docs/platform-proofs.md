@@ -1,6 +1,6 @@
 # Platform identity and attestation
 
-When upgrading to 0.5.0-alpha.1, keep the current proof policy until
+When upgrading to 1.0.0, keep the current proof policy until
 each provider is configured. Follow [the mobile integration steps](client-integrity.md#mobile-game-server)
 for Android and Apple. The sample Apple key store belongs to the game
 database, outside the Core 026, 027 and 028 migrations. Validate receipts

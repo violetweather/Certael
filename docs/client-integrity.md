@@ -1,6 +1,6 @@
-# Client integrity trial for 0.5.0-alpha.1
+# Client integrity trial for 1.0.0
 
-Use this guide after [upgrading Core 0.4.0-alpha.4 and Agent 0.4.0-alpha.1](platform-upgrade.md) to 0.5.0-alpha.1. The Agent runs
+Use this guide after [upgrading Core 0.5.0-alpha.1 and Agent 0.5.0-alpha.1](platform-upgrade.md) to 1.0.0. The Agent runs
 in user space. The game server still validates actions and computes outcomes.
 Use a separate environment, account population and key set for this trial.
 
@@ -35,7 +35,7 @@ Choose the actual version of each adapter and SDK in the request.
 ```bash
 certaelctl godot-content ./export ranked
 certaelctl agent-build request ./export studio arena staging arena-r17 godot \
-  0.5.0-alpha.1 0.5.0-alpha.1 "$EXPIRY_UTC" "Ranked staging" ./request.json
+  1.0.0 1.0.0 "$EXPIRY_UTC" "Ranked staging" ./request.json
 ```
 
 Set `EXPIRY_UTC` to a future ISO 8601 UTC timestamp. Keep the request outside

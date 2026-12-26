@@ -31,8 +31,17 @@ app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 
 {{- define "certael.image" -}}
-{{- $tag := default .root.Chart.AppVersion .root.Values.global.imageTag -}}
-{{- printf "%s/%s:%s" .root.Values.global.imageRegistry .image $tag -}}
+{{- $digests := default dict .root.Values.global.imageDigests -}}
+{{- if hasKey $digests .image -}}
+  {{- $digest := index $digests .image -}}
+  {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" (toString $digest)) -}}
+    {{- fail (printf "Invalid SHA-256 digest for %s" .image) -}}
+  {{- end -}}
+  {{- printf "%s/%s@%s" .root.Values.global.imageRegistry .image $digest -}}
+{{- else -}}
+  {{- $tag := default .root.Chart.AppVersion .root.Values.global.imageTag -}}
+  {{- printf "%s/%s:%s" .root.Values.global.imageRegistry .image $tag -}}
+{{- end -}}
 {{- end -}}
 
 {{- define "certael.serviceAccountName" -}}

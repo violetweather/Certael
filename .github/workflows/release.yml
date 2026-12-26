@@ -4,11 +4,44 @@ on:
   push:
     tags: ["v*"]
 
+  workflow_run:
+    workflows: [ci]
+    branches: [main]
+    types: [completed]
+
+env:
+  PACKAGE_TAG: ${{ github.event_name == 'workflow_run' && 'v1.0.0' || github.ref_name }}
+
 permissions:
   contents: read
 
 jobs:
+  source:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_sha == github.sha &&
+       github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_commit.message, 'Release Certael Core v1.0.0 (#'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify the reviewed release revision
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+            gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' |
+              sed -n '1p' | grep -Ex 'Release Certael Core v1\.0\.0 \(#[0-9]+\)'
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v1.0.0" --jq '[.[] | select(.ref=="refs/tags/v1.0.0")] | length')" = 0
+          fi
+
   typescript:
+    needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -24,7 +57,7 @@ jobs:
         working-directory: server-sdk/typescript
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="${PACKAGE_TAG#v}"
           cp ../../LICENSE LICENSE
           npm version "$version" --no-git-tag-version --allow-same-version
           for package in native/*; do
@@ -35,6 +68,7 @@ jobs:
         with: { name: certael-typescript, path: artifacts, if-no-files-found: error }
 
   server-sdks:
+    needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -53,7 +87,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with: { python-version: "3.12" }
       - name: Build and test standalone server SDKs
-        run: python scripts/package-server-sdks.py artifacts/server-sdks --tag "$GITHUB_REF_NAME"
+        run: python scripts/package-server-sdks.py artifacts/server-sdks --tag "$PACKAGE_TAG"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: certael-server-sdks
@@ -61,6 +95,7 @@ jobs:
           if-no-files-found: error
 
   native:
+    needs: source
     strategy:
       fail-fast: false
       matrix:
@@ -102,7 +137,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           repository: violetweather/Certael-Agent
-          ref: 4d70c7b08f392b3aaa6575a6daf5ed883feb126a
+          ref: 3892c647cbe571e8b67c4e978d459a6792e08915
           path: certael-agent-source
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
@@ -126,7 +161,7 @@ jobs:
           cp LICENSE "artifacts/certael-native-${{ matrix.artifact }}/LICENSE"
           cp certael-agent-source/LICENSE "artifacts/certael-native-${{ matrix.artifact }}/CERTAEL_AGENT_LICENSE"
           printf '%s\n' "$GITHUB_SHA" > "artifacts/certael-native-${{ matrix.artifact }}/SOURCE_COMMIT"
-          printf '%s\n' '4d70c7b08f392b3aaa6575a6daf5ed883feb126a' > "artifacts/certael-native-${{ matrix.artifact }}/AGENT_SOURCE_COMMIT"
+          printf '%s\n' '3892c647cbe571e8b67c4e978d459a6792e08915' > "artifacts/certael-native-${{ matrix.artifact }}/AGENT_SOURCE_COMMIT"
           cp compatibility/core-agent-v1.json "artifacts/certael-native-${{ matrix.artifact }}/"
           cp "target/${{ matrix.target }}/release/${{ matrix.library }}" "artifacts/certael-native-${{ matrix.artifact }}/lib/"
           cp "target/${{ matrix.target }}/release/${{ matrix.wasm_library }}" "artifacts/certael-native-${{ matrix.artifact }}/lib/"
@@ -154,7 +189,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="${PACKAGE_TAG#v}"
           package="server-sdk/typescript/native/${{ matrix.node_package }}"
           mkdir -p "artifacts/certael-native-${{ matrix.artifact }}/npm"
           cp "artifacts/certael-native-${{ matrix.artifact }}/lib/certael_node.node" \
@@ -184,6 +219,7 @@ jobs:
           if-no-files-found: error
 
   native-mobile:
+    needs: source
     strategy:
       fail-fast: false
       matrix:
@@ -218,6 +254,7 @@ jobs:
           if-no-files-found: error
 
   managed:
+    needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -254,13 +291,14 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > artifacts/SOURCE_COMMIT
       - run: |
           dotnet tool install Microsoft.Sbom.DotNetTool --version 4.1.5 --tool-path .tools
-          .tools/sbom-tool generate -b artifacts -bc . -pn Certael -pv "${GITHUB_REF_NAME#v}" -ps Certael -nsb "https://github.com/${GITHUB_REPOSITORY}"
+          .tools/sbom-tool generate -b artifacts -bc . -pn Certael -pv "${PACKAGE_TAG#v}" -ps Certael -nsb "https://github.com/${GITHUB_REPOSITORY}"
       - uses: actions/attest-build-provenance@43d14bc2b83dec42d39ecae14e916627a18bb661
         with: { subject-path: "artifacts/**" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: { name: certael-managed, path: artifacts, if-no-files-found: error }
 
   wasm-rules:
+    needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -276,7 +314,7 @@ jobs:
       - name: Assemble WASM guest kit
         run: |
           set -euo pipefail
-          root="artifacts/certael-wasm-${GITHUB_REF_NAME}"
+          root="artifacts/certael-wasm-${PACKAGE_TAG}"
           mkdir -p "$root/guest-sdk" "$root/reference" "$root/schemas"
           cp -R runtime/certael-wasm-guest/. "$root/guest-sdk/"
           cp samples/wasm-rules/repeated-reward/Cargo.toml "$root/reference/"
@@ -287,11 +325,11 @@ jobs:
           cp docs/wasm-rules.md "$root/README.md"
           cp LICENSE "$root/LICENSE"
           printf '%s\n' "$GITHUB_SHA" > "$root/SOURCE_COMMIT"
-          (cd artifacts && zip -qr "certael-wasm-guest-${GITHUB_REF_NAME}.zip" "certael-wasm-${GITHUB_REF_NAME}")
+          (cd artifacts && zip -qr "certael-wasm-guest-${PACKAGE_TAG}.zip" "certael-wasm-${PACKAGE_TAG}")
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: certael-wasm
-          path: artifacts/certael-wasm-guest-${{ github.ref_name }}.zip
+          path: artifacts/certael-wasm-guest-${{ env.PACKAGE_TAG }}.zip
           if-no-files-found: error
 
   suite-managed:
@@ -314,7 +352,7 @@ jobs:
           $package = Get-ChildItem suite-input/typescript -Recurse -File -Filter *.tgz |
             Select-Object -First 1
           if (-not $package) { throw "TypeScript package artifact is missing" }
-          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $version = $env:PACKAGE_TAG.Substring(1)
           ./scripts/assemble-suite-managed.ps1 `
             -Version $version `
             -OutputRoot suite-release `
@@ -326,6 +364,7 @@ jobs:
           if-no-files-found: error
 
   setup-desktop:
+    needs: source
     strategy:
       fail-fast: false
       matrix:
@@ -369,11 +408,11 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Certael Setup self-test failed" }
       - name: Package setup application (Unix)
         if: runner.os != 'Windows'
-        run: tar -C setup-publish -czf "${{ matrix.archive }}-${{ github.ref_name }}.tar.gz" .
+        run: tar -C setup-publish -czf "${{ matrix.archive }}-${{ env.PACKAGE_TAG }}.tar.gz" .
       - name: Package setup application (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path setup-publish/* -DestinationPath "${{ matrix.archive }}-${{ github.ref_name }}.zip"
+        run: Compress-Archive -Path setup-publish/* -DestinationPath "${{ matrix.archive }}-${{ env.PACKAGE_TAG }}.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ${{ matrix.archive }}
@@ -381,6 +420,7 @@ jobs:
           if-no-files-found: error
 
   godot:
+    needs: source
     strategy:
       fail-fast: false
       matrix:
@@ -414,7 +454,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           repository: violetweather/Certael-Agent
-          ref: 4d70c7b08f392b3aaa6575a6daf5ed883feb126a
+          ref: 3892c647cbe571e8b67c4e978d459a6792e08915
           path: certael-agent-source
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
@@ -446,7 +486,7 @@ jobs:
             cp "$GITHUB_WORKSPACE/certael-agent-source/target/${{ matrix.target }}/release/libcertael_agent_probe.dylib" \
               "addons/certael/bin/libcertael_agent_probe.macos.${{ matrix.arch }}.dylib"
           fi
-          printf '%s\n' '4d70c7b08f392b3aaa6575a6daf5ed883feb126a' > addons/certael/bin/AGENT_SOURCE_COMMIT
+          printf '%s\n' '3892c647cbe571e8b67c4e978d459a6792e08915' > addons/certael/bin/AGENT_SOURCE_COMMIT
           cp "$GITHUB_WORKSPACE/certael-agent-source/LICENSE" addons/certael/bin/CERTAEL_AGENT_LICENSE
       - name: Build Godot adapter with MSVC
         if: runner.os == 'Windows'
@@ -494,7 +534,7 @@ jobs:
             Copy-Item "$env:GITHUB_WORKSPACE\certael-agent-source\target\${{ matrix.target }}\release\certael_agent_probe.dll" `
               "addons/certael/bin/certael_agent_probe.dll" -Force
             Set-Content -Path "addons/certael/bin/AGENT_SOURCE_COMMIT" `
-              -Value "4d70c7b08f392b3aaa6575a6daf5ed883feb126a" -NoNewline
+              -Value "3892c647cbe571e8b67c4e978d459a6792e08915" -NoNewline
             Copy-Item "$env:GITHUB_WORKSPACE\certael-agent-source\LICENSE" `
               "addons/certael/bin/CERTAEL_AGENT_LICENSE" -Force
           }
@@ -508,6 +548,7 @@ jobs:
           if-no-files-found: error
 
   container:
+    needs: source
     strategy:
       fail-fast: false
       matrix:
@@ -542,7 +583,7 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.ref_name }}
+          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ env.PACKAGE_TAG }}
           build-args: SOURCE_REVISION=${{ github.sha }}
           provenance: mode=max
           sbom: true
@@ -582,7 +623,7 @@ jobs:
       - name: Assemble engine SDKs
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="${PACKAGE_TAG#v}"
           mkdir -p staging/godot/addons staging/unity staging/unreal
           cp LICENSE staging/godot/LICENSE
           cp LICENSE staging/unity/LICENSE
@@ -637,14 +678,14 @@ jobs:
           cp downloaded/certael-native-linux-x86_64/AGENT_SOURCE_COMMIT staging/unreal/AGENT_SOURCE_COMMIT
           mkdir -p release
           source build/dependencies.env
-          (cd staging/godot && zip -qr "../../release/certael-godot-${GODOT_VERSION}-${GITHUB_REF_NAME}.zip" .)
-          cp "release/certael-godot-${GODOT_VERSION}-${GITHUB_REF_NAME}.zip" \
-             "release/certael-godot-${GODOT_MIN_VERSION}-${GITHUB_REF_NAME}.zip"
-          (cd staging/unity && tar -czf "../../release/certael-unity-6000.3-${GITHUB_REF_NAME}.tgz" .)
+          (cd staging/godot && zip -qr "../../release/certael-godot-${GODOT_VERSION}-${PACKAGE_TAG}.zip" .)
+          cp "release/certael-godot-${GODOT_VERSION}-${PACKAGE_TAG}.zip" \
+             "release/certael-godot-${GODOT_MIN_VERSION}-${PACKAGE_TAG}.zip"
+          (cd staging/unity && tar -czf "../../release/certael-unity-6000.3-${PACKAGE_TAG}.tgz" .)
           mkdir -p standalone-unreal/Certael
           cp -R staging/unreal/. standalone-unreal/Certael/
-          (cd standalone-unreal && zip -qr "../release/certael-unreal-5.8-${GITHUB_REF_NAME}.zip" Certael)
-          unzip -Z1 "release/certael-unreal-5.8-${GITHUB_REF_NAME}.zip" | grep -Fxq 'Certael/Certael.uplugin'
+          (cd standalone-unreal && zip -qr "../release/certael-unreal-5.8-${PACKAGE_TAG}.zip" Certael)
+          unzip -Z1 "release/certael-unreal-5.8-${PACKAGE_TAG}.zip" | grep -Fxq 'Certael/Certael.uplugin'
           test "$(jq -r .VersionName standalone-unreal/Certael/Certael.uplugin)" = "$version"
           mkdir -p suite-staging/godot-adapter/engines/godot \
             suite-staging/unity-adapter/engines/unity \
@@ -652,9 +693,9 @@ jobs:
           cp -R staging/godot/. suite-staging/godot-adapter/engines/godot/
           cp -R staging/unity/. suite-staging/unity-adapter/engines/unity/
           cp -R staging/unreal/. suite-staging/unreal-adapter/engines/unreal/Certael/
-          (cd suite-staging/godot-adapter && zip -qr "../../release/certael-godot-adapter-any-${GITHUB_REF_NAME}.zip" .)
-          (cd suite-staging/unity-adapter && zip -qr "../../release/certael-unity-adapter-any-${GITHUB_REF_NAME}.zip" .)
-          (cd suite-staging/unreal-adapter && zip -qr "../../release/certael-unreal-adapter-any-${GITHUB_REF_NAME}.zip" .)
+          (cd suite-staging/godot-adapter && zip -qr "../../release/certael-godot-adapter-any-${PACKAGE_TAG}.zip" .)
+          (cd suite-staging/unity-adapter && zip -qr "../../release/certael-unity-adapter-any-${PACKAGE_TAG}.zip" .)
+          (cd suite-staging/unreal-adapter && zip -qr "../../release/certael-unreal-adapter-any-${PACKAGE_TAG}.zip" .)
 
           package_native_component() {
             source="$1"
@@ -670,13 +711,13 @@ jobs:
               mkdir -p "$destination" "$payload/licenses/$component"
               cp -R "$source"/. "$destination/"
               cp LICENSE "$payload/licenses/$component/LICENSE"
-              (cd "$payload" && zip -qr "../../release/certael-${component}-${rid}-${GITHUB_REF_NAME}.zip" .)
+              (cd "$payload" && zip -qr "../../release/certael-${component}-${rid}-${PACKAGE_TAG}.zip" .)
             done
             node_payload="suite-staging/node-native-${rid}"
             mkdir -p "$node_payload/sdk/node/native/$rid" "$node_payload/licenses/node-native"
             cp "$source/lib/$node_library" "$node_payload/sdk/node/native/$rid/certael_node.node"
             cp LICENSE "$node_payload/licenses/node-native/LICENSE"
-            (cd "$node_payload" && zip -qr "../../release/certael-node-native-${rid}-${GITHUB_REF_NAME}.zip" .)
+            (cd "$node_payload" && zip -qr "../../release/certael-node-native-${rid}-${PACKAGE_TAG}.zip" .)
           }
           package_native_component downloaded/certael-native-windows-x86_64 win-x64 certael_node.node
           package_native_component downloaded/certael-native-linux-x86_64 linux-x64 certael_node.node
@@ -691,10 +732,10 @@ jobs:
         run: |
           set -euo pipefail
           cargo install cargo-cyclonedx --version 0.5.9 --locked
-          bash scripts/package-cyclonedx-sbom.sh "release/certael-rust-sbom-${GITHUB_REF_NAME}.tar.gz"
+          bash scripts/package-cyclonedx-sbom.sh "release/certael-rust-sbom-${PACKAGE_TAG}.tar.gz"
           for directory in downloaded/*; do
             name="$(basename "$directory")"
-            tar -C "$directory" -czf "release/${name}-${GITHUB_REF_NAME}.tar.gz" .
+            tar -C "$directory" -czf "release/${name}-${PACKAGE_TAG}.tar.gz" .
           done
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with: { dotnet-version: 10.0.x }
@@ -710,12 +751,12 @@ jobs:
           if (-not $env:CERTAEL_SUITE_SIGNING_KEY_ID) {
             throw "CERTAEL_SUITE_SIGNING_KEY_ID is not configured"
           }
-          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $version = $env:PACKAGE_TAG.Substring(1)
           $issuedAt = [DateTimeOffset]::UtcNow
           $expiresAt = $issuedAt.AddDays(30)
-          $manifestPath = "release/certael-suite-$($env:GITHUB_REF_NAME).json"
-          $signedPath = "release/certael-suite-$($env:GITHUB_REF_NAME).signed.json"
-          $releaseBaseUri = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$($env:GITHUB_REF_NAME)/"
+          $manifestPath = "release/certael-suite-$($env:PACKAGE_TAG).json"
+          $signedPath = "release/certael-suite-$($env:PACKAGE_TAG).signed.json"
+          $releaseBaseUri = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$($env:PACKAGE_TAG)/"
           ./scripts/new-suite-definition.ps1 -Version $version `
             -ReleaseRoot release -OutputPath release/suite-definition.json
           dotnet run --project cli/Certael.Cli -c Release -- `
@@ -746,6 +787,22 @@ jobs:
           done
       - uses: actions/attest-build-provenance@43d14bc2b83dec42d39ecae14e916627a18bb661
         with: { subject-path: "release/**" }
-      - name: Publish pre-release
+      - name: Publish verified release
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
-        run: gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --generate-notes
+        run: |
+          set -euo pipefail
+          flags=(--repo "$GITHUB_REPOSITORY")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v1.0.0" --jq '[.[] | select(.ref=="refs/tags/v1.0.0")] | length')" = 0
+            flags+=(--target "$GITHUB_SHA")
+          else
+            flags+=(--verify-tag)
+          fi
+          if [[ "$PACKAGE_TAG" == v1.0.0 ]]; then
+            flags+=(--notes-file RELEASE-1.0.0.md)
+          else
+            flags+=(--generate-notes)
+            if [[ ! "$PACKAGE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then flags+=(--prerelease); fi
+          fi
+          gh release create "$PACKAGE_TAG" release/* "${flags[@]}"

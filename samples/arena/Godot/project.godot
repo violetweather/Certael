@@ -1,0 +1,19 @@
+config_version=5
+
+[application]
+config/name="Certael • Relay"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[autoload]
+Certael="*res://addons/certael/certael_client.gd"
+
+[editor_plugins]
+enabled=PackedStringArray("res://addons/certael/plugin.cfg")
+
+[display]
+window/size/viewport_width=780
+window/size/viewport_height=420
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

@@ -36,6 +36,13 @@ public interface IBootstrapSigningProvider
 {
     BootstrapSignature Sign(ReadOnlyMemory<byte> domainSeparatedClaims,
         string tenantId, string environmentId, DateTimeOffset now);
+
+    ValueTask<BootstrapSignature> SignAsync(ReadOnlyMemory<byte> message,
+        string tenantId, string environmentId, DateTimeOffset now, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Sign(message, tenantId, environmentId, now));
+    }
 }
 
 /// <summary>
@@ -122,14 +129,31 @@ public sealed class BootstrapTicketSigner
 
     public SignedBootstrapTicket Issue(BootstrapTicketClaims claims, DateTimeOffset now)
     {
+        byte[] payload = Prepare(claims, now);
+        return Finish(payload, _provider.Sign(CreateSigningMessage(payload),
+            claims.TenantId, claims.EnvironmentId, now));
+    }
+
+    public async ValueTask<SignedBootstrapTicket> IssueAsync(BootstrapTicketClaims claims,
+        DateTimeOffset now, CancellationToken token = default)
+    {
+        byte[] payload = Prepare(claims, now);
+        return Finish(payload, await _provider.SignAsync(CreateSigningMessage(payload),
+            claims.TenantId, claims.EnvironmentId, now, token).ConfigureAwait(false));
+    }
+
+    private static byte[] Prepare(BootstrapTicketClaims claims, DateTimeOffset now)
+    {
         BinaryBootstrapTicketClaimsCodec.Validate(claims);
         if (claims.NotBefore < now.AddSeconds(-5) || claims.ExpiresAt > now.AddSeconds(60)
             || claims.ExpiresAt <= claims.NotBefore)
             throw new ArgumentException("Ticket validity must fit the 60-second bootstrap window.", nameof(claims));
 
-        byte[] payload = BinaryBootstrapTicketClaimsCodec.Encode(claims);
-        BootstrapSignature signature = _provider.Sign(CreateSigningMessage(payload),
-            claims.TenantId, claims.EnvironmentId, now);
+        return BinaryBootstrapTicketClaimsCodec.Encode(claims);
+    }
+
+    private static SignedBootstrapTicket Finish(byte[] payload, BootstrapSignature signature)
+    {
         if (string.IsNullOrWhiteSpace(signature.KeyId) || signature.KeyId.Length > 128
             || signature.Signature.Length < 64 || signature.Signature.Length > HybridSignature.MaximumLength)
             throw new CryptographicException("Signing provider returned invalid metadata.");

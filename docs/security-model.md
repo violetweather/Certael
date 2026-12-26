@@ -1,6 +1,6 @@
 # Security model
 
-For the 0.5.0-alpha.1 upgrade, preserve the installation trust files and signed policy history. Before adopting new keys, review the [rollout order](platform-upgrade.md), [Agent integration](agent.md) and [post-quantum coverage](post-quantum.md).
+For the 1.0.0 upgrade, preserve the installation trust files and signed policy history. Before adopting new keys, review the [rollout order](platform-upgrade.md), [Agent integration](agent.md) and [post-quantum coverage](post-quantum.md).
 
 ## Boundary
 

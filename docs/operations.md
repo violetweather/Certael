@@ -1,6 +1,6 @@
 # Production operations
 
-During [the move from Core 0.4.0-alpha.4 to 0.5.0-alpha.1](platform-upgrade.md), monitor API readiness, worker status, delivery retries and projection lag independently. Confirm each tenant receives a test event before reopening play.
+During [the move from Core 0.5.0-alpha.1 to 1.0.0](platform-upgrade.md), monitor API readiness, worker status, delivery retries and projection lag independently. Confirm each tenant receives a test event before reopening play.
 
 The Compose file is a development convenience, not a deployment blueprint.
 Production requires a real identity provider, TLS termination with client

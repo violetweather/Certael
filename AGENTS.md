@@ -1,21 +1,21 @@
 # Working on Certael Core
 
-## Upgrade from the published 0.4 builds
+## Upgrade from the published 0.5.0-alpha.1 builds
 
-Use [the direct runbook](docs/platform-upgrade.md). Core `0.4.0-alpha.4`
-moves to `0.5.0-alpha.1`. For desktop protection the companion moves from
-Agent `0.4.0-alpha.1` to `0.5.0-alpha.1`. Skip desktop steps for Web and mobile.
+Use [the direct runbook](docs/platform-upgrade.md). Core `0.5.0-alpha.1`
+moves to `1.0.0`. For desktop protection the companion moves from
+Agent `0.5.0-alpha.1` to `1.0.0`. Skip desktop steps for Web and mobile.
 
 - Read the actual installation inventory, project name and migration journal.
   Existing deployments keep their credentials and volumes. Never run the
   fresh setup commands to upgrade. If 028 and the target are already present,
   verify the deployment instead of reinstalling.
 - For a Setup-managed root inspect the inventory and use
-  [suite update](docs/suite-installer.md#update-from-core-040-alpha4).
+  [suite update](docs/suite-installer.md#update-from-core-050-alpha1).
   For source deployments use the reviewed target revision. Stop if the
   required tag, package, signature or backup is missing. Never relabel assets.
-- Record the original schema at 025 and verify the API applied 026, 027
-  and 028 once each. Keep coordinator 003 separate. Confirm the API, both
+- Confirm the existing schema ends at 028 before and after rollout.
+  No Core migration is added. Keep coordinator 003 separate. Confirm the API, both
   workers, a fresh game session and any required Agent launch before rollout.
 - Keep existing key formats during rollout. Follow [client integrity](docs/client-integrity.md)
   for optional features. On failure use [rollback](docs/platform-upgrade.md#roll-back)
@@ -32,8 +32,8 @@ Agent `0.4.0-alpha.1` to `0.5.0-alpha.1`. Skip desktop steps for Web and mobile.
    match the .NET runtime, including musl versus glibc. Use a dedicated
    disposable database for tests. The integration suite resets its fixtures.
 3. For upgrades, verify backup restoration, pause admissions, drain old
-   TypeScript sessions, coordinate all writers, and apply API migrations
-   026, 027 and 028. Configure tenant bindings and control migration 003 if
+   TypeScript sessions, coordinate all writers, and verify the API journal
+   remains at 028. Configure tenant bindings and control migration 003 if
    multi-region is enabled. Never mix control and game databases.
 4. Follow [engine support](docs/engine-support.md) for native libraries and
    [SDK packaging](docs/server-sdks.md) for server integrations. Install
@@ -45,6 +45,18 @@ Agent `0.4.0-alpha.1` to `0.5.0-alpha.1`. Skip desktop steps for Web and mobile.
    targets, do not infer a native platform pass from a cross-compile.
 
 ## Development and release checks
+
+- Read [the release limitations](RELEASE-1.0.0.md). Keep enforced native
+  signatures and update trust intact. Use a compliant version if required.
+  Never treat a version number as evidence of a platform or security audit.
+
+- For 1.0.0 builds use [the readiness guide](docs/readiness.md).
+  Run the source CLI's doctor, the [two-player trial](samples/arena/README.md)
+  and the disposable failover drill after admission or persistence changes.
+  Keep local trust fixtures isolated. Preserve public version and Agent pins
+  until a reviewed release changes them.
+- Run rule comparisons on de-identified events. Limit summaries to the
+  operator's tenant and environment. Keep approval and promotion separate.
 
 - Run [the verification guide](docs/testing.md) and the relevant browser,
   engine and database tests. Use an ML-DSA capable runtime for hybrid tests.

@@ -17,6 +17,8 @@ internal static class CertaelCli
         {
             return arguments switch
             {
+                ["rules", "compare", string baseline, string candidate, string events] =>
+                    await RuleTrial.Compare(baseline, candidate, events, output),
                 ["rules", "validate", string input] => await ValidateRules(input, output),
                 ["rules", "sign", string input, string privateKey, string keyId, string destination] =>
                     await SignRules(input, privateKey, keyId, destination, output),
@@ -104,7 +106,7 @@ internal static class CertaelCli
                         root, true, output),
                 ["suite", "recover", string root, string planId] => await RecoverSuite(
                         root, planId, output),
-                ["doctor"] => await Doctor(output),
+                ["doctor", .. var options] => await Doctor(options, output),
                 _ => Usage(error)
             };
         }
@@ -264,11 +266,66 @@ internal static class CertaelCli
         return 0;
     }
 
-    private static async Task<int> Doctor(TextWriter output)
+    private static async Task<int> Doctor(string[] options, TextWriter output)
     {
+        string? root = null;
+        Uri? ready = null;
+        for (int i = 0; i < options.Length; i += 2)
+        {
+            if (i + 1 >= options.Length) throw new ArgumentException("Missing doctor option value.");
+            switch (options[i])
+            {
+                case "--root" when root is null:
+                    root = options[i + 1];
+                    break;
+                case "--api" when ready is null:
+                    if (!Uri.TryCreate(options[i + 1], UriKind.Absolute, out var api)
+                        || api.Scheme != "https" && !(api.Scheme == "http" && api.IsLoopback)
+                        || api.UserInfo.Length != 0 || api.Fragment.Length != 0 || api.PathAndQuery != "/")
+                        throw new ArgumentException("Pass an HTTPS API origin or loopback HTTP origin.");
+                    ready = new Uri(api, "readyz");
+                    break;
+                default: throw new ArgumentException("Unknown or repeated doctor option.");
+            }
+        }
+
         await output.WriteLineAsync($"dotnet {Environment.Version}");
         await output.WriteLineAsync($"os {System.Runtime.InteropServices.RuntimeInformation.OSDescription}");
-        await output.WriteLineAsync("status local SDK prerequisites available");
+        await output.WriteLineAsync($"ML-DSA available: {HybridSignature.IsSupported}");
+        if (!await LocalAdmission.CheckAsync())
+        {
+            await output.WriteLineAsync("FAIL local action verification");
+            return 1;
+        }
+        await output.WriteLineAsync("PASS local action verification and replay rejection");
+        if (root is null) await output.WriteLineAsync("SKIP suite files (supply --root)");
+        else
+        {
+            var state = await LoadInstalledState(root);
+            var result = await CertaelInstallationLifecycle.InspectAsync(root, state, CancellationToken.None);
+            await output.WriteLineAsync($"{(result.Healthy ? "PASS" : "FAIL")} suite {state.SuiteVersion}, " +
+                $"{result.Files.Count(f => f.Health != InstalledFileHealth.Healthy)} files need attention");
+            if (!result.Healthy) return 1;
+        }
+        if (ready == null) await output.WriteLineAsync("SKIP API readiness (supply --api)");
+        else
+        {
+            using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+                { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = 8192 };
+            bool ok;
+            try
+            {
+                using var response = await http.GetAsync(ready);
+                using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync());
+                ok = response.IsSuccessStatusCode && json.RootElement.ValueKind == JsonValueKind.Object &&
+                    json.RootElement.TryGetProperty("status", out var value) && value.ValueKind == JsonValueKind.String &&
+                    value.GetString() == "ready";
+            }
+            catch (Exception e) when (e is JsonException or HttpRequestException or TaskCanceledException)
+            { ok = false; }
+            await output.WriteLineAsync(ok ? "PASS API ready" : "FAIL API readiness");
+            if (!ok) return 1;
+        }
         return 0;
     }
 
@@ -802,6 +859,7 @@ internal static class CertaelCli
     private static int Usage(TextWriter error)
     {
         error.WriteLine("usage: certaelctl rules validate <pack.yaml>");
+        error.WriteLine("       certaelctl rules compare <baseline.yaml> <candidate.yaml> <events.json>");
         error.WriteLine("       certaelctl rules sign <pack.yaml> <private.pem> <key-id> <output.json> [ml-dsa-private.pem]");
         error.WriteLine("       certaelctl pq-key generate <ml-dsa-private.pem> <ml-dsa-public.pem>");
         error.WriteLine("       certaelctl manifest generate <root> <output.json>");
@@ -828,7 +886,7 @@ internal static class CertaelCli
         error.WriteLine("       certaelctl suite repair <signed.json> <trust-store.json> <certael.yaml> <install-root> <cache-root> [--force-modified]");
         error.WriteLine("       certaelctl suite uninstall <install-root> [--force-modified]");
         error.WriteLine("       certaelctl suite recover <install-root> <plan-id>");
-        error.WriteLine("       certaelctl doctor");
+        error.WriteLine("       certaelctl doctor [--root <suite>] [--api <origin>]");
         return 1;
     }
 }

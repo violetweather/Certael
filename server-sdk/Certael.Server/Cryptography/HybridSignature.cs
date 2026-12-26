@@ -49,6 +49,13 @@ public static class HybridSignature
 
         byte[] bound = Bind(message);
         byte[] classicalSignature = classical.SignData(bound, HashAlgorithmName.SHA256);
+        return Combine(classicalSignature, postQuantum, bound);
+    }
+
+    internal static byte[] Combine(byte[] classicalSignature, MLDsa postQuantum, byte[] bound)
+    {
+        if (!IsAllowedAlgorithm(postQuantum.Algorithm))
+            throw new CryptographicException("The ML-DSA parameter set is not allowed.");
         if (classicalSignature.Length is < 1 or > MaximumClassicalLength)
             throw new CryptographicException("The ECDSA signature length is invalid.");
         byte[] postQuantumSignature = postQuantum.SignData(bound);
@@ -192,7 +199,7 @@ public static class HybridSignature
         PemEncoding.WriteString(LabelPrefix + key.Algorithm.Name + PublicLabelSuffix,
             key.ExportMLDsaPublicKey());
 
-    private static byte[] Bind(ReadOnlySpan<byte> message)
+    internal static byte[] Bind(ReadOnlySpan<byte> message)
     {
         byte[] bound = new byte[Domain.Length + message.Length];
         Domain.CopyTo(bound);

@@ -1,6 +1,6 @@
 # Terraform
 
-For Core 0.5.0-alpha.1 retain existing state, database identities and volumes. Before applying a plan, follow the [deployment guide](../../docs/production-deployment.md) and rehearse the [database upgrade](../../docs/platform-upgrade.md) in staging. Review any proposed data-store replacement before proceeding.
+For Core 1.0.0 retain existing state, database identities and volumes. Before applying a plan, follow the [deployment guide](../../docs/production-deployment.md) and rehearse the [database upgrade](../../docs/platform-upgrade.md) in staging. Review any proposed data-store replacement before proceeding.
 
 | Module | Creates |
 |---|---|

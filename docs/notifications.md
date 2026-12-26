@@ -1,6 +1,6 @@
 # Case notifications
 
-Route each delivery by the pair `TenantId` and `Name`. Keep names unique within each tenant. After [migration 026 in 0.5.0-alpha.1](platform-upgrade.md#3-bring-the-workers-back), test a case for each tenant and confirm the selected endpoint before resuming delivery.
+Route each delivery by the pair `TenantId` and `Name`. Keep names unique within each tenant. After [migration 026 in 1.0.0](platform-upgrade.md#3-bring-the-workers-back), test a case for each tenant and confirm the selected endpoint before resuming delivery.
 
 The event worker can tell your team when something happens to a case. It sends
 to Discord, Slack, any HTTPS webhook, or email.

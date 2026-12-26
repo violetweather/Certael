@@ -9,6 +9,9 @@ global:
   imageRegistry: ghcr.io/violetweather
   # Defaults to the chart appVersion. Pin a digest in production with imageDigests.
   imageTag: ""
+  # Per-component SHA-256 pins override imageTag. Keys are the image names,
+  # for example certael-api. Unlisted images keep the global tag.
+  imageDigests: {}
   imagePullPolicy: IfNotPresent
   imagePullSecrets: []
   # ASPNETCORE_ENVIRONMENT / DOTNET_ENVIRONMENT for every workload.

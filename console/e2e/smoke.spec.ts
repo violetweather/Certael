@@ -158,3 +158,22 @@ test('axe finds no serious or critical violations on the main views', async ({ p
   }
   expect(found).toEqual([])
 })
+
+test('operator can review an offline rule comparison without publishing', async ({ page }) => {
+  const problems = await watch(page)
+  await page.goto('/')
+  await go(page, 'Economy and relationships')
+  await page.getByRole('tab', { name: 'Rule comparison' }).click()
+  const counts = { compared: 2, baseline: 1, candidate: 2, added: 1, removed: 0, unresolved: 0 }
+  const sample = { tenant: 'qa-tenant', environment: 'staging', game: 'arena', pack: 'rules', schema: 'certael.trial.v1',
+    baseline: 'a'.repeat(64), candidate: 'b'.repeat(64), groups: { legitimate: counts, abuse: counts, unknown: counts } }
+  const picker = page.getByLabel('Comparison summary')
+  await picker.setInputFiles({ name: 'trial.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(sample)) })
+  await expect(page.getByText(/Hold rollout/)).toBeVisible()
+  await expect(page.getByRole('rowheader', { name: 'legitimate' })).toBeVisible()
+  expect(await axe(page)).toEqual([])
+  await picker.setInputFiles({ name: 'wrong.json', mimeType: 'application/json', buffer: Buffer.from('{}') })
+  await expect(page.getByText(/Choose a valid summary/)).toBeVisible()
+  await expect(page.getByText(/Hold rollout/)).toHaveCount(0)
+  expect(problems).toEqual([])
+})

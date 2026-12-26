@@ -1,0 +1,26 @@
+# Overlay for an operator-reviewed build containing the Vault provider.
+# Render after values-production.yaml. Replace the source image tag, key scope,
+# dates, Vault address, version and names before deployment. Never include tokens.
+global:
+  imageTag: replace-with-reviewed-source-build
+api:
+  keysSecret: certael-api-vault-keys
+  appsettings:
+    Signing:
+      ActiveKeyId: tickets-v3
+      PrivateKeyPemPath: null
+      PostQuantumPrivateKeyPemPath: null
+      RequirePostQuantum: true
+      Keys:
+        - KeyId: tickets-v3
+          TenantId: studio
+          EnvironmentId: production
+          NotBefore: "2026-12-01T00:00:00Z"
+          NotAfter: "2027-03-01T00:00:00Z"
+          PemPath: /run/secrets/certael/tickets-v3-public.pem
+          PostQuantumPemPath: /run/secrets/certael/tickets-v3-mldsa.pem
+      Vault:
+        Address: https://vault.example.invalid:8200
+        Name: certael-tickets
+        Version: 3
+        TokenPath: /run/secrets/certael/vault-token

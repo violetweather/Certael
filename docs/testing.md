@@ -2,6 +2,9 @@
 
 Start with the [install and rollback checks](platform-upgrade.md). Record the exact revision, runtime, database versions and skipped cases. Use the [gameplay checklist](gameplay-checks.md) for game-owned behavior.
 
+For source changes also run the [two-player Relay checks](../samples/arena/README.md)
+and [disposable promotion drill](readiness.md#rehearse-failover).
+
 Run `./scripts/verify-local.sh` for the complete local Rust, .NET, TypeScript SDK,
 and console suite. Set `CERTAEL_VERIFY_BROWSER=1` to add the console browser tests. When
 Docker is available it also creates disposable PostgreSQL 17 and Redis 8
@@ -10,11 +13,11 @@ instances, runs the real persistence/RLS/concurrency tests, and removes them.
 ## Direct upgrade rehearsal
 
 Use the [upgrade steps](platform-upgrade.md) against a restored
-0.4.0-alpha.4 database. Confirm 025 before starting Core 0.5.0-alpha.1.
+0.5.0-alpha.1 database. Confirm 028 before starting Core 1.0.0.
 Check one known test record before and after migration. Restart the API and
 workers. Verify the same record, no duplicate journal entries and 028 as
 the newest migration. For protected desktop play, upgrade the original
-0.4.0-alpha.1 Agent prefix and verify rollback to that exact version.
+0.5.0-alpha.1 Agent prefix and verify rollback to that exact version.
 
 ## Client trial evidence
 
@@ -71,7 +74,7 @@ On Linux x86-64, run
 python3 scripts/smoke-godot.py ~/Godot_v4.8-stable_linux.x86_64 --version 4.8
 ```
 
-For the 0.5.0-alpha.1 upgrade, check the packaged `addons/certael` for the
+For the 1.0.0 upgrade, check the packaged `addons/certael` for the
 probe matching the approved Agent source revision. A source build of the extension alone does not copy that
 probe. If the desktop companion is required, build the matching Agent release
 workspace and place `libcertael_agent_probe.so` in `addons/certael/bin/`.
@@ -111,7 +114,7 @@ not satisfy the distributed 100,000-player acceptance gate. Production evidence
 must also include PostgreSQL, Redis, API replicas, network latency, failover,
 30-minute sustained load, a 2x burst, and a 24-hour soak with published topology.
 
-For 0.5.0-alpha.1, run the same dimensions with and without
+For 1.0.0, run the same dimensions with and without
 `--prepared-session`. The [Linux observations](../benchmarks/README.md) were
 23,144 actions/s on the default path and 26,958 with a prepared verification
 key. Preserve both timings. The default path remains below the local goal.

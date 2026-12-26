@@ -1,6 +1,6 @@
-# Integrating gameplay checks in 0.5.0-alpha.1
+# Integrating gameplay checks in 1.0.0
 
-Use this checklist after [upgrading from 0.4.0-alpha.4](platform-upgrade.md#update-the-game). Keep existing admission rules during the first test match. The .NET
+Use this checklist after [upgrading from 0.5.0-alpha.1](platform-upgrade.md#update-the-game). Keep existing admission rules during the first test match. The .NET
 helpers are available in `Certael.Server.Protections`. Your game must wire them
 into its own trusted simulation and transaction. Verify the envelope and
 session first. Resolve the player from the authenticated session and read

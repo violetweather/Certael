@@ -34,3 +34,10 @@ __pycache__/
 *.tfstate
 *.tfstate.*
 .terraform.lock.hcl
+samples/arena/Godot/.godot/
+samples/arena/Godot/addons/
+samples/arena/Godot/*.uid
+samples/arena/Unreal/Binaries/
+samples/arena/Unreal/Intermediate/
+samples/arena/Unreal/Saved/
+samples/arena/Unreal/Plugins/

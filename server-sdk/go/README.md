@@ -1,6 +1,6 @@
 # Certael server SDK for Go
 
-For the Core 0.5.0-alpha.1 upgrade, extract `certael-server-sdks-v0.5.0-alpha.1.tar.gz`.
+For the Core 1.0.0 upgrade, extract `certael-server-sdks-v1.0.0.tar.gz`.
 Check `SOURCE_COMMIT` at its root. Set `SDK_ROOT` to that absolute directory.
 Save `go.mod` and `go.sum` first, then verify the replacement with
 `go list -m github.com/violetweather/Certael/server-sdk/go`.

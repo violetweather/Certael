@@ -147,8 +147,18 @@ string ticketIssuer = RequiredSetting(builder.Configuration, builder.Environment
 string ticketAudience = RequiredSetting(builder.Configuration, builder.Environment,
     "Signing:Audience", "certael-session");
 builder.Services.AddSingleton(_ => LoadSigningKeyRing(builder.Configuration, builder.Environment));
+builder.Services.AddSingleton<IBootstrapSigningProvider>(sp =>
+{
+    var ring = sp.GetRequiredService<BootstrapSigningKeyRing>();
+    var vault = builder.Configuration.GetSection("Signing:Vault");
+    if (!vault.Exists()) return new KeyRingBootstrapSigningProvider(ring);
+    if (!builder.Configuration.GetSection("Signing:Keys").GetChildren().Any())
+        throw new InvalidOperationException("Vault requires a configured signing key ring.");
+    return new VaultTransitSigner(ring, new Uri(vault["Address"] ?? ""),
+        vault["Name"] ?? "", vault.GetValue<int>("Version"), vault["TokenPath"] ?? "");
+});
 builder.Services.AddSingleton(sp => new BootstrapTicketSigner(
-    sp.GetRequiredService<BootstrapSigningKeyRing>()));
+    sp.GetRequiredService<IBootstrapSigningProvider>()));
 builder.Services.AddSingleton(sp => new BootstrapTicketValidator(
     sp.GetRequiredService<BootstrapSigningKeyRing>(), ticketIssuer, ticketAudience,
     sp.GetRequiredService<ITicketRedemptionStore>(), sp.GetRequiredService<TimeProvider>()));
@@ -162,6 +172,12 @@ builder.Services.AddSingleton<EconomyProfileTrust>();
 builder.Services.AddOpenApi("v1");
 
 WebApplication app = builder.Build();
+if (builder.Configuration.GetSection("Signing:Vault").Exists())
+{
+    // Validate configuration before accepting traffic, including public-key-only custody.
+    _ = app.Services.GetRequiredService<IBootstrapSigningProvider>();
+    _ = app.Services.GetRequiredService<BootstrapSigningKeyRing>().Active(DateTimeOffset.UtcNow);
+}
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
 app.UseAuthentication();
@@ -423,9 +439,14 @@ app.MapPost("/v1/sessions/tickets", async (
         now, now, now.AddSeconds(60), 1, 1);
     try
     {
-        SignedBootstrapTicket ticket = signer.Issue(claims, now);
+        SignedBootstrapTicket ticket = await signer.IssueAsync(claims, now, cancellationToken);
         CertaelTelemetry.RecordSession("issue", "accepted", request.TenantId, request.EnvironmentId);
         return Results.Ok(ticket);
+    }
+    catch (CryptographicException)
+    {
+        CertaelTelemetry.RecordSession("issue", "unavailable", request.TenantId, request.EnvironmentId);
+        return Results.Json(new { error = "SIGNER_UNAVAILABLE" }, statusCode: 503);
     }
     catch (Exception exception) when (exception is ArgumentException or TicketClaimsException)
     {
@@ -1021,7 +1042,18 @@ static BootstrapSigningKeyRing LoadSigningKeyRing(
                     || !DateTimeOffset.TryParse(item["NotAfter"], out DateTimeOffset notAfter))
                     throw new InvalidOperationException($"Signing key {configuredId} requires valid NotBefore/NotAfter values.");
                 var material = ECDsa.Create();
-                try { material.ImportFromPem(File.ReadAllText(pemPath)); }
+                try
+                {
+                    string pem = File.ReadAllText(pemPath);
+                    if (configuration.GetSection("Signing:Vault").Exists() &&
+                        (!pem.TrimStart().StartsWith("-----BEGIN PUBLIC KEY-----", StringComparison.Ordinal)
+                        || pem.Contains("PRIVATE KEY", StringComparison.Ordinal)))
+                        throw new InvalidOperationException("Vault ticket keys require public PEM files.");
+                    material.ImportFromPem(pem);
+                    if (configuration.GetSection("Signing:Vault").Exists() && configuredId == keyId &&
+                        material.ExportParameters(false).Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value)
+                        throw new InvalidOperationException("Vault requires a P-256 active key.");
+                }
                 catch { material.Dispose(); throw; }
                 MLDsa? postQuantum;
                 try { postQuantum = LoadPostQuantumKey(item["PostQuantumPemPath"]); }
@@ -1770,7 +1802,7 @@ file sealed record AgentBuildConfiguration(
 
 file static class CertaelRelease
 {
-    public const string ProductVersion = "0.5.0-alpha.1";
+    public const string ProductVersion = "1.0.0";
     public const uint ActionProtocolVersion = 1;
 }
 

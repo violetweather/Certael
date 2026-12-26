@@ -34,7 +34,8 @@ public sealed class AuthoritativeMovementGuard(MovementPolicy policy)
     {
         policy.Validate();
         ArgumentNullException.ThrowIfNull(pathIsAllowed);
-        if (!Finite(intent.X, intent.Y, intent.Z)) return Reject("INVALID_COORDINATES");
+        if (!Finite(intent.X, intent.Y, intent.Z, current.X, current.Y, current.Z,
+                current.VelocityX, current.VelocityY, current.VelocityZ)) return Reject("INVALID_COORDINATES");
         if (intent.ExpectedRevision != current.Revision) return Reject("STATE_CHANGED");
         double elapsed = (serverNow - current.ServerTime).TotalSeconds;
         if (elapsed <= 0 || elapsed > policy.MaximumServerStep.TotalSeconds)

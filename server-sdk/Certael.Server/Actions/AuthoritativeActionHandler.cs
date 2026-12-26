@@ -15,6 +15,12 @@ public interface IAuthoritativeTransaction<TState> : IAsyncDisposable
     ValueTask<(TState State, ulong Revision)> CommitAsync(CancellationToken cancellationToken);
 }
 
+/// <summary>Preserves a reservation while reverting rejected game mutations.</summary>
+public interface IAtomicActionRejection
+{
+    ValueTask CommitRejectionAsync<TResponse>(ActionResult<TResponse> result, CancellationToken cancellationToken);
+}
+
 public sealed record ActionReservation<TResponse>(bool Reserved, ActionResult<TResponse>? ExistingResult)
 {
     public static ActionReservation<TResponse> New() => new(true, null);
@@ -88,37 +94,37 @@ public sealed class AuthoritativeActionHandler<TRequest, TResponse, TState>(
             if (!authorization.Allowed)
                 return Complete(ActionResult<TResponse>.Reject(action.ActionId, authorization.PublicReason));
 
-            await using IAuthoritativeTransaction<TState> transaction =
-                await beginTransaction(authorization.Session!, cancellationToken);
-            ActionReservation<TResponse> reservation = await transaction.ReserveActionAsync<TResponse>(
-                action.ActionId, cancellationToken);
-            if (!reservation.Reserved) return Complete(reservation.ExistingResult!);
-            RuleDecision<TResponse> decision =
-                await validateAndApply(action, transaction, cancellationToken);
-            ValidateDecision(decision);
-            if (!decision.Allowed)
+            ActionResult<TResponse> result;
+            await using (var transaction = await beginTransaction(authorization.Session!, cancellationToken))
             {
-                ActionResult<TResponse> rejected = ActionResult<TResponse>.Reject(
-                    action.ActionId, decision.PublicReason, decision.Evidence);
-                await results.StoreAsync(binding.TenantId, action.SessionId, rejected, cancellationToken);
-                return Complete(rejected);
+                var reservation = await transaction.ReserveActionAsync<TResponse>(action.ActionId, cancellationToken);
+                if (!reservation.Reserved) return Complete(reservation.ExistingResult!);
+                var decision = await validateAndApply(action, transaction, cancellationToken);
+                ValidateDecision(decision);
+                if (!decision.Allowed)
+                {
+                    result = ActionResult<TResponse>.Reject(action.ActionId, decision.PublicReason, decision.Evidence);
+                    if (transaction is IAtomicActionRejection atomic)
+                        await atomic.CommitRejectionAsync(result, cancellationToken);
+                }
+                else
+                {
+                    if (decision.AuthoritativeEvent is null || decision.AuthoritativeEvent.ActionId != action.ActionId)
+                        throw new InvalidOperationException("Accepted action requires its own authoritative event.");
+                    transaction.EnqueueAuthoritativeEvent(decision.AuthoritativeEvent);
+                    ulong expectedRevision = checked(transaction.Revision + 1);
+                    result = ActionResult<TResponse>.Accept(action.ActionId, decision.Response!,
+                        expectedRevision, decision.Evidence);
+                    await transaction.StageActionResultAsync(result, cancellationToken);
+                    (_, ulong revision) = await transaction.CommitAsync(cancellationToken);
+                    if (revision != expectedRevision)
+                        throw new InvalidOperationException("Authoritative transaction returned an unexpected revision.");
+                }
             }
-
-            if (decision.AuthoritativeEvent is null)
-                throw new InvalidOperationException("An accepted action must produce an authoritative event.");
-            transaction.EnqueueAuthoritativeEvent(decision.AuthoritativeEvent);
-            ulong expectedRevision = checked(transaction.Revision + 1);
-            ActionResult<TResponse> accepted = ActionResult<TResponse>.Accept(
-                action.ActionId, decision.Response!, expectedRevision, decision.Evidence);
-            await transaction.StageActionResultAsync(accepted, cancellationToken);
-            // Commit is intentionally performed after both the outbox event and
-            // accepted result are staged in the authoritative transaction.
-            // A transaction implementation must reject CommitAsync otherwise.
-            (_, ulong revision) = await transaction.CommitAsync(cancellationToken);
-            if (revision != expectedRevision)
-                throw new InvalidOperationException("Authoritative transaction returned an unexpected revision.");
-            await results.StoreAsync(binding.TenantId, action.SessionId, accepted, cancellationToken);
-            return Complete(accepted);
+            // Update the result cache only after transaction disposal. Reusing a pool of one
+            // must not block on our own transaction or an uncommitted reservation.
+            await results.StoreAsync(binding.TenantId, action.SessionId, result, cancellationToken);
+            return Complete(result);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch

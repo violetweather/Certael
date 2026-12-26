@@ -9,7 +9,7 @@ namespace Certael.Persistence.Postgres;
 /// Owns the same PostgreSQL transaction used by game-state mutations and the
 /// Certael outbox, so accepted state and its authoritative event commit atomically.
 /// </summary>
-public sealed class PostgresAuthoritativeTransaction<TState> : IAuthoritativeTransaction<TState>
+public sealed class PostgresAuthoritativeTransaction<TState> : IAuthoritativeTransaction<TState>, IAtomicActionRejection
 {
     private readonly NpgsqlConnection _connection;
     private readonly NpgsqlTransaction _transaction;
@@ -29,6 +29,14 @@ public sealed class PostgresAuthoritativeTransaction<TState> : IAuthoritativeTra
     {
         _connection = connection; _transaction = transaction; Current = current; Revision = revision;
         _tenantId = tenantId; _gameId = gameId; _environmentId = environmentId; _sessionId = sessionId;
+    }
+
+    internal void RequireReservation(SessionAuthorization session, Guid action)
+    {
+        if (_completed || _reservedAction != action || _resultStaged ||
+            session.TenantId != _tenantId || session.GameId != _gameId ||
+            session.EnvironmentId != _environmentId || session.SessionId != _sessionId)
+            throw new InvalidOperationException("Expected a matching action reservation.");
     }
 
     public TState Current { get; }
@@ -53,7 +61,11 @@ public sealed class PostgresAuthoritativeTransaction<TState> : IAuthoritativeTra
             command.Parameters.AddWithValue(_tenantId); command.Parameters.AddWithValue(_sessionId);
             command.Parameters.AddWithValue(actionId); command.Parameters.AddWithValue(responseType);
             if (await command.ExecuteNonQueryAsync(cancellationToken) == 1)
-            { _reservedAction = actionId; return ActionReservation<TResponse>.New(); }
+            {
+                _reservedAction = actionId;
+                await _transaction.SaveAsync("certael_reserved", cancellationToken);
+                return ActionReservation<TResponse>.New();
+            }
         }
         await using var existing = new NpgsqlCommand(
             "SELECT response_type, result, status FROM certael_action_results WHERE tenant_id=$1 AND session_id=$2 AND action_id=$3",
@@ -84,6 +96,20 @@ public sealed class PostgresAuthoritativeTransaction<TState> : IAuthoritativeTra
         if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
             throw new InvalidOperationException("Failed to stage the authoritative action result.");
         _resultStaged = true;
+    }
+
+    public async ValueTask CommitRejectionAsync<TResponse>(ActionResult<TResponse> result,
+        CancellationToken cancellationToken)
+    {
+        if (_completed || _reservedAction != result.ActionId || _resultStaged ||
+            result.Outcome != ActionOutcome.Rejected)
+            throw new InvalidOperationException("Expected an unstaged reservation and a rejection.");
+        // Keep the unique row locked across rollback so a concurrent retry sees the same answer.
+        await _transaction.RollbackAsync("certael_reserved", cancellationToken);
+        _events.Clear();
+        await StageActionResultAsync(result, cancellationToken);
+        await _transaction.CommitAsync(cancellationToken);
+        _completed = true;
     }
 
     public void EnqueueAuthoritativeEvent(AuthoritativeEvent authoritativeEvent)

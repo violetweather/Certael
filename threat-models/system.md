@@ -1,6 +1,6 @@
 # System threat model
 
-## Upgrade boundary for 0.5.0-alpha.1
+## Upgrade boundary for 1.0.0
 
 [The direct upgrade](../docs/platform-upgrade.md) preserves game registrations,
 release trust, the installation update root and the previous compatible

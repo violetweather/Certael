@@ -1,6 +1,6 @@
 # Observability
 
-During the [0.5.0-alpha.1 upgrade](../../docs/platform-upgrade.md), track API readiness, event backlog, worker restarts and ClickHouse projection lag separately. Confirm a test transaction reaches the projection.
+During the [1.0.0 upgrade](../../docs/platform-upgrade.md), track API readiness, event backlog, worker restarts and ClickHouse projection lag separately. Confirm a test transaction reaches the projection.
 
 Certael services push OpenTelemetry (OTLP) metrics, traces, and logs when
 `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Nothing is exported without it.

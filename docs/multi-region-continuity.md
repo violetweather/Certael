@@ -1,9 +1,9 @@
 # Multi-region controlled continuity
 
-During the [0.5.0-alpha.1 upgrade](platform-upgrade.md#3-bring-the-workers-back),
+During the [1.0.0 upgrade](platform-upgrade.md#3-bring-the-workers-back),
 back up the control database separately. Stop old writers and confirm the
-tenant bindings before applying control migration 003. The game database
-advances from 025 to 028 through the API. Do not mix the two journals.
+tenant bindings and existing control migration 003. The game database
+stays at 028. Do not mix the two journals.
 
 Certael coordinates exclusive match ownership across regions. It does not copy
 game state and it does not create active-active gameplay writers. The game moves

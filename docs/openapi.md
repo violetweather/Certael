@@ -1,6 +1,6 @@
 # OpenAPI description
 
-When [upgrading from 0.4.0-alpha.4 to 0.5.0-alpha.1](platform-upgrade.md), regenerate clients from the matching API revision. Check enum values, including `InReview`, against the serialized API response before switching consumers.
+When [upgrading from 0.5.0-alpha.1 to 1.0.0](platform-upgrade.md), regenerate clients from the matching API revision. Check enum values, including `InReview`, against the serialized API response before switching consumers.
 
 The Core API publishes an OpenAPI 3.1 document generated from its endpoint
 definitions.
