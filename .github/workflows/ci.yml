@@ -368,6 +368,26 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         if: runner.os == 'Linux'
         with: { node-version: 22 }
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        if: runner.os == 'Linux'
+        with:
+          dotnet-version: 10.0.x
+      - name: Run two Godot players against the authoritative sample
+        if: runner.os == 'Linux'
+        run: |
+          source build/dependencies.env
+          ln -s "$PWD/artifacts/godot-$GODOT_VERSION/Godot_v$GODOT_VERSION-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          export PATH="$RUNNER_TEMP:$PATH"
+          python3 samples/arena/run.py engines/godot --smoke
+          # Keep a backwards compatibility trial against the last published desktop pair.
+          pkg="$RUNNER_TEMP/relay-agent"
+          mkdir "$pkg"
+          curl -fsSL --retry 3 "https://github.com/violetweather/Certael-Agent/releases/download/v0.5.0-alpha.1/certael-agent-linux-x86_64.tar.gz" -o "$pkg/agent.tar.gz"
+          (cd "$pkg" && echo "9862d28abc66d63ce38aa74899ed735a67afa8fc92b3196e89f4603f18a288fd  agent.tar.gz" | sha256sum -c - && tar xzf agent.tar.gz)
+          mkdir -p "$pkg/godot/addons"
+          cp -R engines/godot/addons/certael "$pkg/godot/addons/"
+          cp "$pkg/libcertael_agent_probe.so" "$pkg/godot/addons/certael/bin/"
+          python3 samples/arena/run.py "$pkg/godot" --smoke --agent "$pkg/certael-agent"
       - name: Exercise Godot 4.8 Linux debug, release and web exports
         if: runner.os == 'Linux'
         run: |
@@ -467,6 +487,9 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
           restore-keys: nuget-${{ runner.os }}-
       - run: dotnet test Certael.slnx -c Release --filter Category=Integration --warnaserror
+
+      - name: Fence disposable writers and check promoted PostgreSQL and Redis replicas
+        run: python3 scripts/rehearse-failover.py
 
   deploy-validate:
     needs: changes

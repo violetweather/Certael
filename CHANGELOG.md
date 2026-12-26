@@ -4,6 +4,19 @@ All notable changes to Certael Core are documented here. Certael follows semanti
 
 ## [Unreleased]
 
+### Added
+
+- [Relay](samples/arena/README.md), a two-player authoritative sample with Godot, Unity and Unreal clients, plus a protected Godot launch trial.
+- [Development tools](docs/readiness.md) for local diagnostics, aggregate rule comparisons in the CLI and console, and a PostgreSQL and Redis promotion drill.
+- Optional, version-pinned Vault Transit ticket signing with public-key verification and hybrid ticket support.
+- Server-owned hit history with bounded rewind and historical collision checks. An optional game database ledger settles a single reward across concurrent sessions.
+
+### Fixed
+
+- PostgreSQL can record a rejected action without waiting for its own reservation or consuming a second pooled connection. Tentative changes roll back while the decision persists.
+- Movement checks reject non-finite values. Action results and events must refer to the same action.
+- Updated YamlDotNet to 18.1.2 for the SDK and installer.
+
 ## [0.5.0-alpha.1] - 2026-12-14
 
 ### Upgrade to 0.5.0-alpha.1

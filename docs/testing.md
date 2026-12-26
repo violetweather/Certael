@@ -2,6 +2,9 @@
 
 Start with the [install and rollback checks](platform-upgrade.md). Record the exact revision, runtime, database versions and skipped cases. Use the [gameplay checklist](gameplay-checks.md) for game-owned behavior.
 
+For source changes also run the [two-player Relay checks](../samples/arena/README.md)
+and [disposable promotion drill](readiness.md#rehearse-failover).
+
 Run `./scripts/verify-local.sh` for the complete local Rust, .NET, TypeScript SDK,
 and console suite. Set `CERTAEL_VERIFY_BROWSER=1` to add the console browser tests. When
 Docker is available it also creates disposable PostgreSQL 17 and Redis 8

@@ -160,6 +160,14 @@ challenges and verifies reports. Competitive modes can set
 `certael/agent/required` to `true`; offline play should leave it disabled. See
 [Agent trust and server flow](docs/agent.md) before enabling protected queues.
 
+## Test the development branch
+
+Try [Relay with two players](samples/arena/README.md) and run the
+[development checks](docs/readiness.md) for installation health, game rules,
+ticket signing and database failover. The new commands require a source
+build. The [acceptance register](docs/acceptance-status.md) records open
+work before 1.0.
+
 ## Documentation
 
 - [Documentation home](docs/README.md)

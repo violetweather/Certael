@@ -23,6 +23,7 @@
                       Aliases="eventworker" />
     <ProjectReference Include="../../backend/Certael.Coordinator/Certael.Coordinator.csproj"
                       Aliases="coordinator" />
+    <ProjectReference Include="../../samples/arena/Server/Arena.csproj" Aliases="relay" />
     <ProjectReference Include="../../samples/reference-game/Certael.ReferenceGame.csproj" />
   </ItemGroup>
   <ItemGroup>

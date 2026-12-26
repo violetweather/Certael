@@ -22,6 +22,13 @@ Agent key rotation, mobile integration responsibilities and case playback.
 Use the [gameplay checklist](gameplay-checks.md) and [agent guidance](../AGENTS.md)
 before approving a new package.
 
+## Development builds
+
+[Play Relay](../samples/arena/README.md) and follow the [readiness guide](readiness.md)
+for source diagnostics, rule comparisons, gameplay guards, Vault and replica
+promotion. See [acceptance status](acceptance-status.md) for the verification
+that remains.
+
 ## Integrator path
 
 1. Read the [security model](security-model.md) and [normative security contract](security-contract.md).

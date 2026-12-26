@@ -7,6 +7,40 @@ namespace Certael.Server.Tests;
 public sealed class BootstrapTicketTests
 {
     [Fact]
+    public async Task RotatePublicRingThenWithdrawRetiredKeyWithoutDroppingNewTickets()
+    {
+        using var oldKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var nextKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var player = Key.Create(SignatureAlgorithm.Ed25519);
+        byte[] pub = player.PublicKey.Export(KeyBlobFormat.RawPublicKey);
+        byte[] challenge = RandomNumberGenerator.GetBytes(32);
+        var now = DateTimeOffset.UtcNow;
+        var token = TestContext.Current.CancellationToken;
+        BootstrapSigningKeyRing Readers(bool revoke) => new([
+            new("prior", ECDsa.Create(oldKey.ExportParameters(false)), now.AddMinutes(-5), now.AddMinutes(2), revoke),
+            new("next", ECDsa.Create(nextKey.ExportParameters(false)), now.AddMinutes(-1), now.AddMinutes(10))
+        ], "next");
+        async Task<bool> Redeem(BootstrapSigningKeyRing readers, ECDsa issuer, string keyId)
+        {
+            Guid id = Guid.NewGuid();
+            var claims = new BootstrapTicketClaims("issuer", "aud", id, "tenant", "game", "prod",
+                "player", "match", "host", "build", "ranked", pub, now, now, now.AddSeconds(60), 1, 1);
+            var ticket = await new BootstrapTicketSigner(issuer, keyId).IssueAsync(claims, now, token);
+            var validate = new BootstrapTicketValidator(readers, "issuer", "aud",
+                new InMemoryTicketRedemptionStore(), TimeProvider.System);
+            byte[] proof = SignatureAlgorithm.Ed25519.Sign(player,
+                BootstrapTicketValidator.CreateRedemptionMessage(id, challenge));
+            return (await validate.ValidateAndRedeemAsync(ticket, pub, challenge, proof, token)).Valid;
+        }
+        using var overlap = Readers(false);
+        Assert.True(await Redeem(overlap, oldKey, "prior"));
+        Assert.True(await Redeem(overlap, nextKey, "next"));
+        using var retired = Readers(true);
+        Assert.False(await Redeem(retired, oldKey, "prior"));
+        Assert.True(await Redeem(retired, nextKey, "next"));
+    }
+
+    [Fact]
     public void ClaimsEncodingIsDeterministicAndRejectsTrailingFields()
     {
         var claims = new BootstrapTicketClaims("issuer", "audience",

@@ -46,6 +46,14 @@ Agent `0.4.0-alpha.1` to `0.5.0-alpha.1`. Skip desktop steps for Web and mobile.
 
 ## Development and release checks
 
+- For development builds use [the readiness guide](docs/readiness.md).
+  Run the source CLI's doctor, the [two-player trial](samples/arena/README.md)
+  and the disposable failover drill after admission or persistence changes.
+  Keep local trust fixtures isolated. Preserve public version and Agent pins
+  until a reviewed release changes them.
+- Run rule comparisons on de-identified events. Limit summaries to the
+  operator's tenant and environment. Keep approval and promotion separate.
+
 - Run [the verification guide](docs/testing.md) and the relevant browser,
   engine and database tests. Use an ML-DSA capable runtime for hybrid tests.
   Protect credentials and keep private keys outside source and logs.

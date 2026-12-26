@@ -1,0 +1,17 @@
+{
+  "tenant": "example-tenant",
+  "environment": "development",
+  "game": "example",
+  "events": [
+    {
+      "action": "inventory.craft", "label": "legitimate",
+      "request": {"quantity": 10, "expected_revision": 3},
+      "state": {"inventory": {"revision": 3}}
+    },
+    {
+      "action": "inventory.craft", "label": "abuse",
+      "request": {"quantity": 150, "expected_revision": 3},
+      "state": {"inventory": {"revision": 3}}
+    }
+  ]
+}
