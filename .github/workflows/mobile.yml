@@ -18,7 +18,7 @@ jobs:
         include:
           - os: ubuntu-24.04
             family: android
-          - os: macos-15
+          - os: macos-15-intel
             family: ios
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
