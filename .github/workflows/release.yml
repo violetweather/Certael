@@ -118,7 +118,7 @@ jobs:
             wasm_library: libcertael_wasm.dylib
             artifact: macos-arm64
             node_package: darwin-arm64
-          - os: macos-15
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             library: libcertael_c_api.dylib
             wasm_library: libcertael_wasm.dylib
@@ -226,7 +226,7 @@ jobs:
         include:
           - os: ubuntu-24.04
             family: android
-          - os: macos-15
+          - os: macos-15-intel
             family: ios
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -378,7 +378,7 @@ jobs:
           - os: macos-15
             rid: osx-arm64
             archive: certael-setup-osx-arm64
-          - os: macos-15
+          - os: macos-15-intel
             rid: osx-x64
             archive: certael-setup-osx-x64
     runs-on: ${{ matrix.os }}
@@ -440,7 +440,7 @@ jobs:
             platform: macos
             arch: arm64
             artifact: macos-arm64
-          - os: macos-15
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             platform: macos
             arch: x86_64
