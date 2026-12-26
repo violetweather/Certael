@@ -735,8 +735,22 @@ jobs:
           bash scripts/package-cyclonedx-sbom.sh "release/certael-rust-sbom-${PACKAGE_TAG}.tar.gz"
           for directory in downloaded/*; do
             name="$(basename "$directory")"
-            tar -C "$directory" -czf "release/${name}-${PACKAGE_TAG}.tar.gz" .
+            # Platform Setup archives are already copied from setup-desktop.
+            # Repacking each artifact directory overwrites the Unix downloads.
+            case "$name" in certael-setup-*) continue ;; esac
+            output="release/${name}-${PACKAGE_TAG}.tar.gz"
+            test ! -e "$output"
+            tar -C "$directory" -czf "$output" .
           done
+      - name: Check the final Setup downloads before signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          for rid in linux-x64 osx-arm64 osx-x64; do
+            package="release/certael-setup-${rid}-${PACKAGE_TAG}.tar.gz"
+            tar -tzf "$package" | grep -Fx './Certael.Setup'
+          done
+          unzip -Z1 "release/certael-setup-win-x64-${PACKAGE_TAG}.zip" | grep -Fx "Certael.Setup.exe"
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with: { dotnet-version: 10.0.x }
       - name: Assemble and sign canonical suite manifest

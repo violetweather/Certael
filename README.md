@@ -22,6 +22,8 @@ and an optional shared reward ledger.
 The desktop release lacks Windows Authenticode and macOS notarization.
 Independent assessment and full native player testing remain open.
 
+**Linux and macOS Setup** requires [two extraction steps](docs/suite-installer.md#extract-the-100-installer) for 1.0.0. Windows users should choose the ZIP.
+
 [Core downloads and checksums](https://github.com/violetweather/Certael/releases/tag/v1.0.0) ·
 [Desktop Agent](https://github.com/violetweather/Certael-Agent/releases/tag/v1.0.0) ·
 [Release notes](CHANGELOG.md)

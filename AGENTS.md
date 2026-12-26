@@ -10,6 +10,7 @@ Agent `0.5.0-alpha.1` to `1.0.0`. Skip desktop steps for Web and mobile.
   Existing deployments keep their credentials and volumes. Never run the
   fresh setup commands to upgrade. If 028 and the target are already present,
   verify the deployment instead of reinstalling.
+- For the 1.0.0 Linux and macOS Setup downloads, [unpack each archive layer into a separate folder](docs/suite-installer.md#extract-the-100-installer). Use the Windows ZIP directly.
 - For a Setup-managed root inspect the inventory and use
   [suite update](docs/suite-installer.md#update-from-core-050-alpha1).
   For source deployments use the reviewed target revision. Stop if the

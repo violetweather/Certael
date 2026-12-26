@@ -4,6 +4,8 @@ All notable changes to Certael Core are documented here. Certael follows semanti
 
 ## [Unreleased]
 
+- Preserve platform Setup archives during final packaging and check for the executable at the root of each download. The [1.0.0 extraction guide](docs/suite-installer.md#extract-the-100-installer) covers the published Linux and macOS archives.
+
 ## [1.0.0] - 2026-12-26
 
 [Upgrade from 0.5.0-alpha.1](docs/platform-upgrade.md) with no new automatic
