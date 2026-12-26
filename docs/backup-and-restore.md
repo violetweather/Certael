@@ -1,6 +1,6 @@
 # Backup and restore
 
-For [Core 0.4.0-alpha.4 to 0.5.0-alpha.1](platform-upgrade.md), record the last migration (025) and a known test record. Check that record on the restored copy before and after the API advances to 028. Keep the backup until rollback is no longer needed.
+For [Core 0.5.0-alpha.1 to 1.0.0](platform-upgrade.md), record the last migration (028) and a known test record. Check that record on the restored copy before and after the API advances to 028. Keep the backup until rollback is no longer needed.
 
 Before upgrading, restore the game and optional coordinator databases to separate isolated targets. Record the source schema revisions, replication position, backup time and compatible image digests. Retain both originals until reconciliation succeeds.
 

@@ -1802,7 +1802,7 @@ file sealed record AgentBuildConfiguration(
 
 file static class CertaelRelease
 {
-    public const string ProductVersion = "0.5.0-alpha.1";
+    public const string ProductVersion = "1.0.0";
     public const uint ActionProtocolVersion = 1;
 }
 

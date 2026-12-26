@@ -1,6 +1,6 @@
 # Acceptance status
 
-The [0.5.0-alpha.1 upgrade](platform-upgrade.md) from Core 0.4.0-alpha.4 includes a [client integrity trial](client-integrity.md) in staging. Hardware trials, independent review and legitimate-player impact measurements remain open.
+The [1.0.0 upgrade](platform-upgrade.md) from Core 0.5.0-alpha.1 includes a [client integrity trial](client-integrity.md) in staging. Hardware trials, independent review and legitimate-player impact measurements remain open.
 
 Local 0.5.0-alpha.1 evidence includes the [Godot visibility trial](gameplay-checks.md),
 Linux package tests and [component measurements](../benchmarks/README.md).
@@ -27,8 +27,8 @@ listed verification exists and passes in CI on every supported platform.
 | Rule/profile shadow/canary/approval/rollback | In progress | Agent policies, signed rule packs, and protection profiles have immutable tenant binding, durable PostgreSQL storage, tenant RLS, digest-bound distinct approvals, shadow/canary/enforced stages, authenticated administration, audit linkage, retirement, and rollback exercised against disposable PostgreSQL | Multi-replica failure and operator usability testing |
 | Tenant isolation and authorization | In progress | Tenant-scoped store APIs, forced RLS for sessions/results/outbox/evidence/audit/Agent policies/configurations/approvals, explicit certificate-chain plus token binding, environment-scoped privacy deletion, and a local `NOBYPASSRLS` integration test | Protected CI and production-role review |
 | 100,000 concurrent players | Not verified | Local protocol load harness exists | Distributed 100k-session/25k admission load, burst, failover, and 24-hour soak results |
-| Signed artifacts, SBOM, provenance | In progress | Pinned pre-release workflow for native/engine/NuGet/container packages, nonempty SBOM, checksums, attestations, and local packaging verification | Independently verify a release, platform signing/notarization, and complete the SLSA assessment |
+| Signed artifacts, SBOM, provenance | In progress | Pinned release workflow for native/engine/NuGet/container packages, nonempty SBOM, checksums, attestations, and local packaging verification | Independently verify a release, platform signing/notarization, and complete the SLSA assessment |
 | Secure integration under 30 minutes | Not verified | Prebuilt guide, two-player sample and source build diagnostics for Core and Agent | Release-package usability run and timed external developer test |
 | No unresolved critical/high audit findings | Not verified | Threat model started | Independent security review after feature completion |
 
-The project must not mark 1.0 or the goal complete while any row is not complete.
+The [1.0.0 product release](../RELEASE-1.0.0.md) leaves the open rows unverified. Do not assert independent certification or assurance until the listed checks pass.

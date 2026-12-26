@@ -11,10 +11,19 @@ Certael is designed for inventories, economies, movement, progression, social
 systems, racing, card games, strategy games, and shooters. It does not depend on
 genre-specific heuristics.
 
-## Core 0.5.0-alpha.1
+## Core 1.0.0
 
-[Core downloads and checksums](https://github.com/violetweather/Certael/releases/tag/v0.5.0-alpha.1) ·
-[Desktop Agent](https://github.com/violetweather/Certael-Agent/releases/tag/v0.5.0-alpha.1) ·
+Try [Relay](samples/arena/README.md) with two players. Inspect the
+[installer and rule trial tools](docs/readiness.md), rehearse failover,
+or enable Vault Transit ticket signing. The SDK adds bounded hit rewind
+and an optional shared reward ledger.
+
+**Before rollout** read the [release limitations](RELEASE-1.0.0.md).
+The desktop release lacks Windows Authenticode and macOS notarization.
+Independent assessment and full native player testing remain open.
+
+[Core downloads and checksums](https://github.com/violetweather/Certael/releases/tag/v1.0.0) ·
+[Desktop Agent](https://github.com/violetweather/Certael-Agent/releases/tag/v1.0.0) ·
 [Release notes](CHANGELOG.md)
 
 - Operators can review [player reports](docs/player-reports.md), manage
@@ -27,20 +36,20 @@ genre-specific heuristics.
   monitoring and recovery. [Hybrid signatures](docs/post-quantum.md) require
   explicit key configuration. Platform identity adapters do not imply console certification.
 
-## Upgrade to 0.5.0-alpha.1
+## Upgrade to 1.0.0
 
 [Follow the direct upgrade guide](docs/platform-upgrade.md) from Core
-**0.4.0-alpha.4** and, if installed, Agent **0.4.0-alpha.1**. Both move to
-**0.5.0-alpha.1**. Keep the old packages and database credentials.
+**0.5.0-alpha.1** and, if installed, Agent **0.5.0-alpha.1**. Both move to
+**1.0.0**. Keep the old packages and database credentials.
 
 1. Rehearse a backup restore. Finish matches and drain old session writers.
-2. Update Core first. The API advances PostgreSQL from 025 through 028.
-   Apply coordinator migration 003 separately if you use multiple regions.
+2. Update Core first. The API journal stays at 028.
+   Verify coordinator 003 separately if you use multiple regions.
    Check readiness before restarting workers and the console.
 3. Replace the SDK and complete engine package. Sign the new game export.
    Update the optional Agent at the same location and test a fresh match.
 
-[Setup update](docs/suite-installer.md#update-from-core-040-alpha4) ·
+[Setup update](docs/suite-installer.md#update-from-core-050-alpha1) ·
 [Standalone packages](docs/installing-prebuilt.md) ·
 [Rollback](docs/platform-upgrade.md#roll-back) ·
 [Automation](AGENTS.md)
@@ -98,7 +107,7 @@ The local HTTP profile supports loopback development only.
 The same native add-on runs on Godot 4.8 stable and 4.7. The
 [offline sample](samples/godot/) exercises it without a server.
 
-1. Verify `certael-godot-4.8-v0.5.0-alpha.1.zip` against the matching
+1. Verify `certael-godot-4.8-v1.0.0.zip` against the matching
    [Core release](https://github.com/violetweather/Certael/releases).
 2. Close Godot and preserve generated bindings. Extract to an empty directory,
    replace the entire `addons/certael` folder in a test copy, and check
@@ -160,13 +169,11 @@ challenges and verifies reports. Competitive modes can set
 `certael/agent/required` to `true`; offline play should leave it disabled. See
 [Agent trust and server flow](docs/agent.md) before enabling protected queues.
 
-## Test the development branch
+## Test 1.0.0
 
 Try [Relay with two players](samples/arena/README.md) and run the
 [development checks](docs/readiness.md) for installation health, game rules,
-ticket signing and database failover. The new commands require a source
-build. The [acceptance register](docs/acceptance-status.md) records open
-work before 1.0.
+ticket signing and database failover. The [acceptance register](docs/acceptance-status.md) records open validation work.
 
 ## Documentation
 
@@ -206,8 +213,7 @@ work before 1.0.
 
 ## Project status
 
-Certael is a pre-1.0 security engineering release. Interfaces and packaging may
-change. Do not use it as the sole control for a production economy or competitive
+The 1.0.0 release retains the v1 action protocol and C ABI. Do not use it as the sole control for a production economy or competitive
 game until your integration has passed adversarial tests and an independent
 security review. See [Acceptance status](docs/acceptance-status.md) for what is
 implemented and what remains unverified.

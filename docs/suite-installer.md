@@ -6,7 +6,9 @@ signed release manifest. The command-line workflow and the native setup
 application use the same transactional installer library and installed-state
 format.
 
-## Update from Core 0.4.0-alpha.4
+<a id="update-from-core-040-alpha4"></a>
+
+## Update from Core 0.5.0-alpha.1
 
 Keep the existing install root and `certael.yaml`. Save the old release files
 and [back up and drain](platform-upgrade.md#1-preserve-your-current-setup)
@@ -18,7 +20,7 @@ path if you store it separately. Stop if any check fails.
 
 ```bash
 : "${ROOT:?Set the existing Certael suite root}"
-manifest=./certael-suite-v0.5.0-alpha.1.signed.json
+manifest=./certael-suite-v1.0.0.signed.json
 trust=./certael-release-keys.json
 certaelctl suite inspect "$ROOT"
 certaelctl suite verify "$manifest" "$trust"
@@ -31,7 +33,7 @@ certaelctl suite update "$manifest" "$trust" "$ROOT/certael.yaml" "$ROOT" "$HOME
 certaelctl suite inspect "$ROOT"
 ```
 
-Confirm the installed components show 0.5.0-alpha.1. Resolve local drift
+Confirm the installed components show 1.0.0. Resolve local drift
 before retrying. Then [start the updated API](platform-upgrade.md#2-start-the-new-api-first).
 Updating files alone does not migrate PostgreSQL or upgrade the desktop Agent.
 If you lack installation state, use the [standalone path](platform-upgrade.md)
@@ -183,7 +185,7 @@ Update accepts a newer signed manifest, removes retired managed files, installs
 the new inventory, and replaces the state file in one transaction:
 
 ```bash
-certaelctl suite update ./certael-suite-v0.5.0-alpha.1.signed.json \
+certaelctl suite update ./certael-suite-v1.0.0.signed.json \
   ./certael-release-keys.json ./example/certael.yaml ./example ~/.cache/certael
 ```
 

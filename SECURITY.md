@@ -2,11 +2,11 @@
 
 ## Supported versions
 
-Certael is pre-1.0. Only the latest default-branch revision and newest published
-pre-release receive security fixes. A stable support window will be published
-before 1.0.
+Security fixes target the latest default-branch revision and current
+published release. See [1.0.0 limitations](RELEASE-1.0.0.md) before rollout.
+Retain publisher and integrity policies. No long-term support window is promised.
 
-For the [0.5.0-alpha.1 upgrade](docs/platform-upgrade.md), include the
+For the [1.0.0 upgrade](docs/platform-upgrade.md), include the
 starting release, target release, last migration ID and affected component
 in a private report. Remove credentials, player data and signing material.
 

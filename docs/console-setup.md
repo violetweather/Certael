@@ -1,6 +1,6 @@
 # Operator console setup
 
-Move the UI and BFF from 0.4.0-alpha.4 to 0.5.0-alpha.1 together after [the API reaches 028](platform-upgrade.md#3-bring-the-workers-back). Verify sign-in, a direct case link, authorized navigation, return to the console and sign-out in a clean browser.
+Move the UI and BFF from 0.5.0-alpha.1 to 1.0.0 together after [the API reaches 028](platform-upgrade.md#3-bring-the-workers-back). Verify sign-in, a direct case link, authorized navigation, return to the console and sign-out in a clean browser.
 
 This guide covers the React investigation console in `console/` and its ASP.NET
 Core backend-for-frontend (BFF) in `backend/Certael.Console.Bff/`.

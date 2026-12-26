@@ -1,6 +1,6 @@
 # TypeScript server SDK
 
-For upgrades, drain all active sessions before moving writers to 0.5.0-alpha.1. Keep the JS package and platform binary together. Review the [admission contract](#admissionstore) and [rollback order](platform-upgrade.md).
+For upgrades, drain all active sessions before moving writers to 1.0.0. Keep the JS package and platform binary together. Review the [admission contract](#admissionstore) and [rollback order](platform-upgrade.md).
 
 `@certael/server` is the Node.js 22+ ESM SDK for an authoritative game server.
 It verifies a canonical action envelope, reserves replay admission, executes a
@@ -13,7 +13,7 @@ client or engine project.
 
 ## Status and boundaries
 
-The current package version is `0.5.0-alpha.1`.
+The current package version is `1.0.0`.
 
 It provides:
 
@@ -26,7 +26,7 @@ It provides:
   and administrative requests;
 - `createNativeVerifier()` and four ABI-checked Rust Node-API packages.
 
-The alpha does not provide:
+The following are outside this SDK's scope.
 
 - a complete canonical envelope/request codec for each game schema;
 - declarative-rule parity with the .NET SDK;
@@ -48,17 +48,17 @@ the game's database transaction, request schemas, or authoritative invariants.
 
 ## Install from a Certael release
 
-For the direct upgrade from Core 0.4.0-alpha.4, stop old writers, drain
+For the direct upgrade from Core 0.5.0-alpha.1, stop old writers, drain
 active sessions and save the old dependency lockfile. Verify the target
 archives against the same release's `checksums-sha256.txt` and provenance.
-For Linux x64, extract `certael-typescript-v0.5.0-alpha.1.tar.gz` and
-`certael-native-linux-x86_64-v0.5.0-alpha.1.tar.gz` separately. The second
+For Linux x64, extract `certael-typescript-v1.0.0.tar.gz` and
+`certael-native-linux-x86_64-v1.0.0.tar.gz` separately. The second
 archive contains the verifier package under `npm/`. Place the two inner
 packages in `vendor/` under the server project.
 
 ```bash
-pnpm add ./vendor/certael-server-0.5.0-alpha.1.tgz \
-  ./vendor/certael-server-linux-x64-0.5.0-alpha.1.tgz
+pnpm add ./vendor/certael-server-1.0.0.tgz \
+  ./vendor/certael-server-linux-x64-1.0.0.tgz
 node --input-type=module -e "import {loadPlatformNativeAddon} from '@certael/server'; console.log(loadPlatformNativeAddon().certaelNodeAbiVersion())"
 ```
 
@@ -155,7 +155,7 @@ chain data are for legacy callers only and cannot advance a chained record.
 `RedisAdmissionStore` uses one Lua operation, compares decimal unsigned-64-bit
 sequences without floating-point conversion, bounds per-session action fields,
 and applies a session TTL. A read followed by a separate write is unsafe. The
-current alpha maps duplicates to
+current release maps duplicates to
 `DUPLICATE_ACTION`; applications needing idempotent duplicate responses must add
 an authoritative result lookup before or around `handleAction()`.
 

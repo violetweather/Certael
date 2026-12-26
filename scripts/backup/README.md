@@ -1,6 +1,6 @@
 # Backup scripts
 
-Before moving Core 0.4.0-alpha.4 to 0.5.0-alpha.1, preserve the database at 025 and confirm restore into an empty destination. Follow the [backup and restore procedure](../../docs/backup-and-restore.md) separately for the game database and the coordinator database. Verify both restored copies before migrating either service.
+Before moving Core 0.5.0-alpha.1 to 1.0.0, preserve the database at 028 and confirm restore into an empty destination. Follow the [backup and restore procedure](../../docs/backup-and-restore.md) separately for the game database and the coordinator database. Verify both restored copies before migrating either service.
 
 | Script | Purpose |
 |---|---|

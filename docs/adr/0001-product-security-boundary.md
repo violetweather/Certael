@@ -16,4 +16,4 @@ integrity as proof of honest play.
 
 ## Upgrade checks
 
-The [0.5.0-alpha.1 rollout](../platform-upgrade.md) keeps game state authoritative on the server. Inventory and mobile proof results remain evidence for review.
+The [1.0.0 rollout](../platform-upgrade.md) keeps game state authoritative on the server. Inventory and mobile proof results remain evidence for review.

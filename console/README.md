@@ -1,6 +1,6 @@
 # Certael operator console
 
-For [the 0.4.0-alpha.4 to 0.5.0-alpha.1 upgrade](../docs/platform-upgrade.md), deploy the BFF and console from one revision. Confirm sign-in, case navigation and sign-out against the updated API before admitting operators.
+For [the 0.5.0-alpha.1 to 1.0.0 upgrade](../docs/platform-upgrade.md), deploy the BFF and console from one revision. Confirm sign-in, case navigation and sign-out against the updated API before admitting operators.
 
 React 19, Vite 8 and TypeScript single-page app for game-security operators.
 It is served by `backend/Certael.Console.Bff`, which owns sign-in, the

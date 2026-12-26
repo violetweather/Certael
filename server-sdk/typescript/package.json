@@ -1,6 +1,6 @@
 {
   "name": "@certael/server",
-  "version": "0.5.0-alpha.1",
+  "version": "1.0.0",
   "description": "Authoritative Node.js server SDK for Certael",
   "type": "module",
   "engines": { "node": ">=22" },

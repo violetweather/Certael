@@ -6,7 +6,7 @@
 
   <groupId>io.github.violetweather</groupId>
   <artifactId>certael-server</artifactId>
-  <version>0.5.0-alpha.1</version>
+  <version>1.0.0</version>
   <name>Certael server SDK</name>
   <description>Authoritative game-server SDK for Certael: envelope verification, session binding, and atomic action handling.</description>
   <url>https://github.com/violetweather/Certael</url>

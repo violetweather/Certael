@@ -1,5 +1,7 @@
 # Certael benchmark evidence
 
+These results predate 1.0.0. They cannot establish throughput or player capacity for the new release.
+
 Benchmark files are immutable observations with the command, hardware, result,
 and explicit exclusions. A local protocol run is useful for regression detection
 but does not satisfy the production load gate by itself.

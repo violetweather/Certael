@@ -1,6 +1,6 @@
 # Production deployment
 
-Rehearse [Core 0.4.0-alpha.4 to 0.5.0-alpha.1](platform-upgrade.md) on restored data. The chart version is `0.5.0-alpha.2` and the app version is `v0.5.0-alpha.1`. Check API migrations 026, 027 and 028 and separate control migration 003. Supply coordinator certificate bindings when enabled. This release has outstanding [acceptance checks](acceptance-status.md).
+Rehearse [Core 0.5.0-alpha.1 to 1.0.0](platform-upgrade.md) on restored data. The chart version is `1.0.0` and the app version is `v1.0.0`. Check API migrations 026, 027 and 028 and separate control migration 003. Supply coordinator certificate bindings when enabled. This release has outstanding [acceptance checks](acceptance-status.md).
 
 This guide replaces the development Compose file with a production layout. It
 uses the Helm chart in [`deploy/helm/certael`](../deploy/helm/certael) and,
@@ -73,10 +73,10 @@ Create these from your secret manager. The chart only references them by name.
 For the production values also supply the configured `ticket-signing-mldsa.pem`
 and `rules-public-mldsa.pem` files. Check the [hybrid key guide](post-quantum.md).
 
-### Optional source deployment
+### Optional Vault deployment
 
 Use the [Vault overlay](../deploy/production/values-vault.example.yaml) after
-the production values only with a reviewed source build that includes the
+the production values with a verified 1.0.0 build that includes the
 [Transit provider](readiness.md#use-vault-transit-for-ticket-signing). The
 published alpha image lacks this provider. The overlay selects a separate
 Secret. Preserve the rule, Agent and compatibility files. Replace the old

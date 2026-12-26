@@ -1,6 +1,6 @@
 # @certael/server
 
-Upgrade `@certael/server` from `0.4.0-alpha.4` to `0.5.0-alpha.1` with the matching native package. The native release archive contains the npm tarball under `npm/`. Stop older admission writers and drain sessions before rollout. Start new sessions with the updated digest-chain store.
+Upgrade `@certael/server` from `0.5.0-alpha.1` to `1.0.0` with the matching native package. The native release archive contains the npm tarball under `npm/`. Stop older admission writers and drain sessions before rollout. Start new sessions with the updated digest-chain store.
 
 Node 22+ ESM SDK for authoritative Certael game servers. `handleAction()` verifies the native canonical envelope, reserves admission, invokes only the trusted game callback, and stages the accepted result and durable event in one authoritative transaction.
 

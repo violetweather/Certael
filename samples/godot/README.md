@@ -1,6 +1,6 @@
 # Certael desktop and Web sample
 
-For [Core 0.4.0-alpha.4 to 0.5.0-alpha.1](../../docs/platform-upgrade.md#update-the-game), keep one complete `addons/certael` directory. Test both a debug and release export. If you use additional packs, follow the [approved content procedure](../../docs/client-integrity.md#godot-47-and-48-on-desktop) before signing the new build.
+For [Core 0.5.0-alpha.1 to 1.0.0](../../docs/platform-upgrade.md#update-the-game), keep one complete `addons/certael` directory. Test both a debug and release export. If you use additional packs, follow the [approved content procedure](../../docs/client-integrity.md#godot-47-and-48-on-desktop) before signing the new build.
 
 After installing the matching 4.7 or 4.8 add-on, follow the
 [visibility setup](../../docs/gameplay-checks.md#replicate-only-visible-entities-in-godot).

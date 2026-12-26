@@ -1,14 +1,15 @@
 {
   "schema_version": 1,
   "product": "certael-core",
-  "product_version": "0.5.0-alpha.1",
+  "product_version": "1.0.0",
   "minimum_agent_product_version": "0.3.0-alpha.2",
-  "stability": "pre-1.0",
+  "stability": "stable",
   "core_c_abi_version": 1,
   "action_protocol_version": 1,
   "agent_protocol_version": 1,
   "agent_probe_abi_version": 1,
-  "pinned_agent_source_commit": "4d70c7b08f392b3aaa6575a6daf5ed883feb126a",
+  "pinned_agent_source_commit": "3892c647cbe571e8b67c4e978d459a6792e08915",
+  "validation_note": "The legacy certified fields list build targets. Independent certification and native player testing remain incomplete.",
   "certified_engines": {
     "godot": "4.8",
     "unity": "6000.3.16f1",

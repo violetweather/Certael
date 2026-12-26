@@ -1,19 +1,19 @@
 # Certael.Server for .NET 10
 
-Upgrade the authoritative server from Core 0.4.0-alpha.4 to 0.5.0-alpha.1.
+Upgrade the authoritative server from Core 0.5.0-alpha.1 to 1.0.0.
 Save the current project and lockfile. Extract the verified
-`certael-managed-v0.5.0-alpha.1.tar.gz` archive to an empty directory.
+`certael-managed-v1.0.0.tar.gz` archive to an empty directory.
 Keep server code and credentials out of game clients.
 
 ## Install the target version
 
 From the server project directory, set `feed` to the absolute directory
-containing `Certael.Server.0.5.0-alpha.1.nupkg`. Your configured NuGet sources
+containing `Certael.Server.1.0.0.nupkg`. Your configured NuGet sources
 can resolve dependencies.
 
 ```bash
 : "${feed:?Set feed to the directory containing the extracted NuGet package}"
-dotnet add package Certael.Server --version 0.5.0-alpha.1 --no-restore
+dotnet add package Certael.Server --version 1.0.0 --no-restore
 dotnet restore -p:RestoreAdditionalProjectSources="$feed"
 dotnet build --no-restore
 ```

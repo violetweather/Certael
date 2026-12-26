@@ -4,17 +4,17 @@ This documentation follows the path an integrating game team should take. Begin
 with the trust boundary, run the local stack, integrate one authoritative action,
 then add engine adapters and game-specific rules.
 
-## Upgrading from 0.4
+## Upgrading from 0.5.0-alpha.1
 
-Start with [Core 0.4.0-alpha.4 to 0.5.0-alpha.1](platform-upgrade.md).
-The optional desktop Agent moves from 0.4.0-alpha.1 to the same target.
+Start with [Core 0.5.0-alpha.1 to 1.0.0](platform-upgrade.md).
+The optional desktop Agent moves from 0.5.0-alpha.1 to the same target.
 
 | Task | Guide |
 |---|---|
-| Inspect an existing Setup installation | [Update without reinstalling](suite-installer.md#update-from-core-040-alpha4) |
-| Preserve data and migrate from 025 | [Backup](backup-and-restore.md) and [start the API](platform-upgrade.md#2-start-the-new-api-first) |
+| Inspect an existing Setup installation | [Update without reinstalling](suite-installer.md#update-from-core-050-alpha1) |
+| Preserve data and verify 028 | [Backup](backup-and-restore.md) and [start the API](platform-upgrade.md#2-start-the-new-api-first) |
 | Update the SDK and game | [Integration steps](platform-upgrade.md#update-the-game) |
-| Verify and recover | [Checks](platform-upgrade.md#validate-before-reopening-play), [troubleshooting](troubleshooting.md#upgrade-to-050-alpha1) and [rollback](platform-upgrade.md#roll-back) |
+| Verify and recover | [Checks](platform-upgrade.md#validate-before-reopening-play), [troubleshooting](troubleshooting.md#upgrade-to-100) and [rollback](platform-upgrade.md#roll-back) |
 
 Follow [client integrity](client-integrity.md) for the desktop content trial,
 Agent key rotation, mobile integration responsibilities and case playback.
@@ -22,7 +22,7 @@ Agent key rotation, mobile integration responsibilities and case playback.
 Use the [gameplay checklist](gameplay-checks.md) and [agent guidance](../AGENTS.md)
 before approving a new package.
 
-## Development builds
+## 1.0.0 rollout checks
 
 [Play Relay](../samples/arena/README.md) and follow the [readiness guide](readiness.md)
 for source diagnostics, rule comparisons, gameplay guards, Vault and replica
@@ -82,7 +82,7 @@ that remains.
 | [Operator console](console-setup.md) | security operators and platform teams | local preview, OIDC, mTLS, BFF configuration, hosting, verification |
 | [Compatibility](compatibility.md) | release and security operators | supported versions, required updates, withdrawals, and build binding |
 | [Incident response](incident-response.md) | operators and security teams | containment, recovery, and disclosure runbooks |
-| [Release process](releasing.md) | maintainers | signed pre-release artifacts and provenance |
+| [Release process](releasing.md) | maintainers | signed release artifacts and provenance |
 | [Troubleshooting](troubleshooting.md) | all integrators | common setup and runtime failures |
 | [Verification](testing.md) | contributors and auditors | local, fuzz, load, persistence, and engine tests |
 | [Acceptance status](acceptance-status.md) | evaluators | verified and outstanding criteria |

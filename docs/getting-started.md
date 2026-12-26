@@ -1,8 +1,8 @@
 # Secure quickstart
 
-**Already running Core 0.4.0-alpha.4?** [Upgrade directly to 0.5.0-alpha.1](platform-upgrade.md).
+**Already running Core 0.5.0-alpha.1?** [Upgrade directly to 1.0.0](platform-upgrade.md).
 Skip the new database credentials below. Keep the current project name, volumes
-and trust files. The desktop Agent, when used, starts at 0.4.0-alpha.1.
+and trust files. The desktop Agent, when used, starts at 0.5.0-alpha.1.
 
 This guide brings up the development backend and identifies the minimum work for
 one end-to-end protected action. It intentionally stops short of calling the

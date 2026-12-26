@@ -37,4 +37,4 @@ No hard-ban pattern remains unresolved.
 
 ## Upgrade checks
 
-For 0.5.0-alpha.1, check the [existing-root update](../docs/suite-installer.md#update-from-core-040-alpha4), drift review and interrupted-operation recovery separately from the original audit.
+For 1.0.0, check the [existing-root update](../docs/suite-installer.md#update-from-core-050-alpha1), drift review and interrupted-operation recovery separately from the original audit.

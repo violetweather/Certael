@@ -1,9 +1,8 @@
-# Preparing Certael for 1.0
+# Operating Certael 1.0.0
 
-This development branch builds on [0.5.0-alpha.1](platform-upgrade.md).
-The public packages and protocol pins are unchanged. Use source builds
-for the new commands. The [acceptance register](acceptance-status.md)
-tracks outstanding evidence.
+Read the [upgrade guide](platform-upgrade.md) for a direct rollout from 0.5.0-alpha.1.
+Use the packaged CLI or build it from the release source. Review the
+[acceptance register](acceptance-status.md) for outstanding evidence.
 
 ## Check a development install
 
@@ -24,7 +23,7 @@ supports loopback HTTP. Skipped checks leave dependencies unverified.
 Check ML-DSA availability separately if required. Always issue and redeem
 a staging ticket through the authenticated flow to test the actual signer.
 
-Build the [Agent development branch](https://github.com/violetweather/Certael-Agent/tree/work/one)
+Build the [Agent release](https://github.com/violetweather/Certael-Agent/tree/v1.0.0)
 with `cargo build --release --workspace --locked` and run the new binary.
 
 ```sh
@@ -123,7 +122,7 @@ Signing__Vault__TokenPath=/run/secrets/vault-token
    while both remain trusted. For compromise revoke the key and affected
    sessions and distribute fresh trust. Never roll back to a compromised key.
 
-Rehearse [Agent root rotation](https://github.com/violetweather/Certael-Agent/blob/work/one/docs/TUF-CEREMONY.md)
+Rehearse [Agent root rotation](https://github.com/violetweather/Certael-Agent/blob/v1.0.0/docs/TUF-CEREMONY.md)
 separately. A disposable rehearsal cannot establish production custody.
 
 ## Rehearse failover
@@ -163,8 +162,8 @@ validation.
 The Core Rust dependency audit passed with warnings denied.
 The Agent's Linux accessibility dependencies retain three maintenance
 warnings (RUSTSEC-2026-0370, RUSTSEC-2026-0371 and RUSTSEC-2026-0372).
-The normal Agent audit passed. The strict stable audit still fails.
-Resolve those warnings before stable release. Independent assessments, production key
+The normal Agent audit passed. The strict audit fails unless the three documented
+1.0.0 exceptions are applied. They remain open for follow-up. Independent assessments, production key
 custody, game-specific tuning and protected deployment checks remain open.
 
 | Published 0.5.0-alpha.1 fixture | SHA-256 of archive used |

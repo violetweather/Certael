@@ -1,7 +1,7 @@
 # Server SDKs
 
-For an upgrade from Core 0.4.0-alpha.4, refresh the API through migration
-028 and drain old session writers. Install only SDKs for 0.5.0-alpha.1.
+For an upgrade from Core 0.5.0-alpha.1, refresh the API through migration
+028 and drain old session writers. Install only SDKs for 1.0.0.
 Check `SOURCE_COMMIT` against the reviewed tag. The Core source guide
 `docs/platform-upgrade.md` describes service order and rollback.
 
@@ -31,7 +31,7 @@ server:
 ## Installing from the release bundle
 
 For Rust, Go, Java and Python use the standalone
-`certael-server-sdks-v0.5.0-alpha.1.tar.gz` asset. Verify its checksum and provenance
+`certael-server-sdks-v1.0.0.tar.gz` asset. Verify its checksum and provenance
 before extracting it. The bundle is separate from the desktop suite installer.
 
 - **Rust** uses a path dependency on `server-sdk/rust`. Keep the root workspace,

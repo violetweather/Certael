@@ -13,7 +13,7 @@ position. A signed action cannot be applied twice.
 
 Start at the root of this checkout with Python 3.10+, the .NET 10 SDK and
 Godot 4.8 or 4.7 on PATH as `godot`. Follow the [package checks](../../docs/installing-prebuilt.md)
-for the published Godot 0.5.0-alpha.1 zip. Extract it into a fresh directory.
+for the published Godot 1.0.0 zip. Extract it into a fresh directory.
 The path below must contain `addons/certael/plugin.cfg`.
 
 ```sh
@@ -24,7 +24,7 @@ Use the four on-screen controls. Both windows must join before moves count.
 Close both windows to stop the host. Start a fresh process for each match.
 
 For unattended Linux checks, run either of these commands. The second takes
-the extracted, verified [Agent](https://github.com/violetweather/Certael-Agent/releases/tag/v0.5.0-alpha.1)
+the extracted, verified [Agent](https://github.com/violetweather/Certael-Agent/releases/tag/v1.0.0)
 executable. The Godot package includes the Linux probe. Use a standalone
 Godot binary, not a wrapper script or an editor installed through a launcher.
 

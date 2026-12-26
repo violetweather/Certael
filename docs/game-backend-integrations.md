@@ -1,6 +1,6 @@
 # Game-backend integrations
 
-Use the [staging checklist](gameplay-checks.md) to test actions inside your backend transaction. When [upgrading to 0.5.0-alpha.1](platform-upgrade.md#update-the-game), check provider availability and replay storage before making a new proof mandatory.
+Use the [staging checklist](gameplay-checks.md) to test actions inside your backend transaction. When [upgrading to 1.0.0](platform-upgrade.md#update-the-game), check provider availability and replay storage before making a new proof mandatory.
 
 Certael verifies opaque vendor assertions on an authoritative server before it
 binds a Core session. A client never sends normalized identity claims and no

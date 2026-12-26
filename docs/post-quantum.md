@@ -1,9 +1,9 @@
 # Post-quantum protection
 
-For [Core 0.4.0-alpha.4 to 0.5.0-alpha.1](platform-upgrade.md), keep existing
+For [Core 0.5.0-alpha.1 to 1.0.0](platform-upgrade.md), keep existing
 keys during the initial deployment. Verify schema 028 and every consumer
-before issuing new hybrid signatures. Update the desktop Agent from 0.4.0-alpha.1
-to 0.5.0-alpha.1 before requiring hybrid grants.
+before issuing new hybrid signatures. Update the desktop Agent from 0.5.0-alpha.1
+to 1.0.0 before requiring hybrid grants.
 
 Certael is moving every signature and key exchange to hybrid post-quantum
 cryptography. A hybrid signature holds a classical signature (ECDSA P-256 or

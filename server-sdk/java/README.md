@@ -1,19 +1,19 @@
 # Certael server SDK for Java
 
-When moving the server to 0.5.0-alpha.1, use the JAR and POM shipped together under `server-sdk/java`. Verify `SOURCE_COMMIT` in the archive root before installing into a staging Maven repository.
+When moving the server to 1.0.0, use the JAR and POM shipped together under `server-sdk/java`. Verify `SOURCE_COMMIT` in the archive root before installing into a staging Maven repository.
 
 ```xml
 <dependency>
   <groupId>io.github.violetweather</groupId>
   <artifactId>certael-server</artifactId>
-  <version>0.5.0-alpha.1</version>
+  <version>1.0.0</version>
 </dependency>
 ```
 
 Install the JAR and POM from the extracted release bundle in your local Maven repository first.
 
 ```bash
-mvn install:install-file -Dfile=certael-server-0.5.0-alpha.1.jar -DpomFile=pom.xml
+mvn install:install-file -Dfile=certael-server-1.0.0.jar -DpomFile=pom.xml
 ```
 
 Requires Java 21. Ed25519 comes from the JDK; the only runtime dependency is

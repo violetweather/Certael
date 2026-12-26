@@ -1,6 +1,6 @@
 # certael-server
 
-Extract `certael-server-sdks-v0.5.0-alpha.1.tar.gz` to an empty directory and verify `SOURCE_COMMIT` before updating the server path dependency. For this upgrade, keep this crate inside the supplied workspace. Run `cargo test --workspace --locked` at the bundle root before adding the path dependency.
+Extract `certael-server-sdks-v1.0.0.tar.gz` to an empty directory and verify `SOURCE_COMMIT` before updating the server path dependency. For this upgrade, keep this crate inside the supplied workspace. Run `cargo test --workspace --locked` at the bundle root before adding the path dependency.
 
 Authoritative game-server SDK for Certael in Rust. It verifies envelopes with
 `certael-core`, the same code that backs the native runtime, so there is no

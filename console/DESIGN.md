@@ -218,4 +218,4 @@ Aria does not try to inject it.
 
 ## Upgrade checks
 
-In the 0.5.0-alpha.1 case timeline, keep activity timestamps, event position and playback controls readable on a narrow screen. Check focus after each navigation step.
+In the 1.0.0 case timeline, keep activity timestamps, event position and playback controls readable on a narrow screen. Check focus after each navigation step.

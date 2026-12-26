@@ -4,6 +4,13 @@ All notable changes to Certael Core are documented here. Certael follows semanti
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-26
+
+[Upgrade from 0.5.0-alpha.1](docs/platform-upgrade.md) with no new automatic
+database migrations. Read [deployment limitations](RELEASE-1.0.0.md) first.
+Core and Agent keep their v1 protocols. The optional reward ledger uses
+game-owned tables.
+
 ### Added
 
 - [Relay](samples/arena/README.md), a two-player authoritative sample with Godot, Unity and Unreal clients, plus a protected Godot launch trial.
