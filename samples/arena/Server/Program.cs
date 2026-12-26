@@ -8,7 +8,8 @@ RelayHost.Create(args).Run();
 
 public static class RelayHost
 {
-    public static WebApplication Create(string[] args, Action<IWebHostBuilder>? configure = null)
+    public static WebApplication Create(string[] args, Action<IWebHostBuilder>? configure = null,
+        TimeProvider? matchClock = null)
     {
         var builder = WebApplication.CreateBuilder(args);
         // Kestrel:Endpoints environment settings must never publish this local teaching host.
@@ -24,6 +25,7 @@ public static class RelayHost
             o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
         string? fixture = Environment.GetEnvironmentVariable("RELAY_PROBE_ROOT");
         if (fixture != null) builder.Services.AddSingleton(_ => new AgentTrial(fixture));
+        builder.Services.AddSingleton(matchClock ?? TimeProvider.System);
         builder.Services.AddSingleton<Match>();
         configure?.Invoke(builder.WebHost);
         var app = builder.Build();
@@ -58,8 +60,9 @@ record Pending(BootstrapTicketClaims Claims, SignedBootstrapTicket Ticket, byte[
 record Player(string Session, string Subject, DateTimeOffset Until, int Cell, int Coins = 0, int Shields = 0,
     int Score = 0, long Next = 0);
 
-sealed class Match(AgentTrial? trial = null) : IDisposable
+sealed class Match(TimeProvider clock, AgentTrial? trial = null) : IDisposable
 {
+    private readonly long startTick = clock.GetTimestamp();
     private readonly BootstrapSigningKeyRing keys = new([new("local", ECDsa.Create(ECCurve.NamedCurves.nistP256),
         DateTimeOffset.MinValue, DateTimeOffset.MaxValue)], "local");
     private readonly InMemorySessionAuthorizationStore sessions = new();
@@ -162,7 +165,7 @@ sealed class Match(AgentTrial? trial = null) : IDisposable
     {
         if (winner != null) return "FINISHED";
         if (players.Count < 2) return "WAITING";
-        long now = Environment.TickCount64;
+        long now = (long)clock.GetElapsedTime(startTick).TotalMilliseconds;
         if (me.Next > now) return "COOLDOWN";
         var rival = players.Single(p => p.Key != token);
         if (rival.Value.Until <= DateTimeOffset.UtcNow) return "EXPIRED";

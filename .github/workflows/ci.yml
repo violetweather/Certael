@@ -506,6 +506,18 @@ jobs:
           # the documented production example.
           helm lint deploy/helm/certael -f deploy/production/values-production.yaml
           helm template certael deploy/helm/certael -f deploy/production/values-production.yaml > /dev/null
+      - name: Verify Vault overlay and immutable image references
+        run: |
+          set -euo pipefail
+          chart=deploy/helm/certael
+          values=(-f deploy/production/values-production.yaml -f deploy/production/values-vault.example.yaml)
+          fixture="sha256:$(printf '%064d' 1)"
+          helm lint "$chart" "${values[@]}"
+          helm template certael "$chart" "${values[@]}" --set-string "global.imageDigests.certael-api=$fixture" > "$RUNNER_TEMP/vault.yaml"
+          grep -F "certael-api@$fixture" "$RUNNER_TEMP/vault.yaml"
+          grep -F '/run/secrets/certael/vault-token' "$RUNNER_TEMP/vault.yaml"
+          if grep -q '/run/secrets/certael/ticket-signing.pem' "$RUNNER_TEMP/vault.yaml"; then exit 1; fi
+          if helm template certael "$chart" "${values[@]}" --set-string global.imageDigests.certael-api=malformed > /dev/null 2>&1; then exit 1; fi
       - name: Exercise PostgreSQL backup and restore
         run: scripts/backup/smoke.sh
       - name: Validate Compose files

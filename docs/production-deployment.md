@@ -70,8 +70,25 @@ Create these from your secret manager. The chart only references them by name.
 | `certael-clickhouse` | `username`, `password` | Analytics worker |
 | `certael-backup` | `postgres-url` | Backup CronJob (filesystem mode) |
 
-Keep ticket signing in a KMS or HSM when you can. The PEM file path is for
-controlled migration; implement `IBootstrapSigningProvider` for your KMS.
+For the production values also supply the configured `ticket-signing-mldsa.pem`
+and `rules-public-mldsa.pem` files. Check the [hybrid key guide](post-quantum.md).
+
+### Optional source deployment
+
+Use the [Vault overlay](../deploy/production/values-vault.example.yaml) after
+the production values only with a reviewed source build that includes the
+[Transit provider](readiness.md#use-vault-transit-for-ticket-signing). The
+published alpha image lacks this provider. The overlay selects a separate
+Secret. Preserve the rule, Agent and compatibility files. Replace the old
+ticket key files with the pinned public ECDSA key, local ML-DSA seed and
+a short-lived token file refreshed by your secret manager. Verify the Vault
+CA, egress and workload access before switching traffic.
+
+Set `global.imageDigests` to a map from each Certael image name, such as
+`certael-api`, to its independently verified `sha256:` digest. A configured
+digest takes precedence over the tag. Inspect every rendered workload,
+including unlisted images that retain the default tag. Keep the previous
+reviewed digest and trust configuration for planned rollback.
 
 ## 4. Configure the identity provider
 

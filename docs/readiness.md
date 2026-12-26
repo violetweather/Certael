@@ -146,18 +146,25 @@ is uncertain. Never infer a fresh session from missing state after data loss.
 ## Development handoff
 
 The Linux run used .NET 10, OpenSSL 3.5, PostgreSQL 17, Redis 8, and a
-disposable Vault 1.21 Transit key with a local TLS fixture. The .NET suite,
-Alpine hybrid subset, failover drill, console unit and Chromium suites,
-Agent workspace checks, shared installer test and signed update rehearsal
-passed. The updater refused expired, withdrawn, altered and insufficiently
+disposable Vault 1.21 Transit key with a local TLS fixture. The 240 .NET tests passed without skips. The 13 Alpine hybrid
+tests and the 15 fresh database tests are repeat runs of subsets. The 18
+Core Rust tests, 47 Agent Rust tests, 41 console unit tests and 8 Chromium
+tests passed. So did the promotion drill, Helm rendering checks, shared
+installation trial and signed update rehearsal. The updater refused expired, withdrawn, altered and insufficiently
 signed fixtures before activation and rollback trials.
 
 The protected Godot 4.8 and 4.7 trials passed. The native Unity adapter
-exercised the .NET test host. Unity and Unreal projects staged from the
-published packages. Editor builds, IL2CPP, Blueprint execution, other devices
-and live platform verifiers still need validation. The Agent's Linux
-accessibility dependencies retain the documented alpha audit exceptions.
-Resolve them before stable release. Independent assessments, production key
+played a full match on the .NET test host, including cooldowns, shield
+spending, blocked moves and final score enforcement. Unity and Unreal
+projects staged from the published packages. Editor builds, IL2CPP,
+Blueprint execution, other devices and live platform verifiers still need
+validation.
+
+The Core Rust dependency audit passed with warnings denied.
+The Agent's Linux accessibility dependencies retain three maintenance
+warnings (RUSTSEC-2026-0370, RUSTSEC-2026-0371 and RUSTSEC-2026-0372).
+The normal Agent audit passed. The strict stable audit still fails.
+Resolve those warnings before stable release. Independent assessments, production key
 custody, game-specific tuning and protected deployment checks remain open.
 
 | Published 0.5.0-alpha.1 fixture | SHA-256 of archive used |
